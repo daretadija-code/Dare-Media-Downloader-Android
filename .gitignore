@@ -1,0 +1,13 @@
+# Dare Media Downloader 4.2 for Android — .gitignore
+*.iml
+.gradle/
+.idea/
+local.properties
+build/
+app/build/
+release-out/
+*.jks
+*.keystore
+*.p12
+.DS_Store
+Thumbs.db

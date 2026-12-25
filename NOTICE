@@ -1,0 +1,11 @@
+Dare Media Downloader 4.2 for Android
+Author and Project Owner: Darko Tadić (dare.tadija@gmail.com | https://t.me/Dare988)
+
+This application includes open-source components:
+- youtubedl-android (yt-dlp + Python + FFmpeg for Android)
+- AndroidX Jetpack Compose & Material 3
+- AndroidX Media3 (ExoPlayer)
+- Coil Image Loader
+
+Windows companion repository: https://github.com/daretadija-code/Dare-Media-Downloader
+Android repository: https://github.com/daretadija-code/Dare-Media-Downloader-Android

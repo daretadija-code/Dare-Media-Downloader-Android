@@ -1,0 +1,661 @@
+// Dare Media Downloader 4.2 for Android — Original software by Darko Tadić
+// Copyright (C) 2026 Darko Tadić
+// SPDX-License-Identifier: GPL-3.0-only
+
+package com.daremediadownloader.android.ui.screens
+
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.BarChart
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.NewReleases
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.SystemUpdate
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.daremediadownloader.android.BuildConfig
+import com.daremediadownloader.android.model.MediaSearchResult
+import com.daremediadownloader.android.model.SupportedFormatOptions
+import com.daremediadownloader.android.service.GitHubService
+import com.daremediadownloader.android.ui.MainViewModel
+import com.daremediadownloader.android.ui.MoreSection
+
+@Composable
+fun MoreScreen(
+    vm: MainViewModel,
+    t: (String) -> String,
+    onShowLicenseDialog: () -> Unit
+) {
+    val section by vm.moreSection.collectAsState()
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        if (section != MoreSection.MENU) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(onClick = { vm.openMoreSection(MoreSection.MENU) }) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Nazad")
+                }
+                Text(
+                    text = when (section) {
+                        MoreSection.FAVORITES -> t("TabFavorites")
+                        MoreSection.HISTORY -> t("TabHistory")
+                        MoreSection.SETTINGS -> t("TabSettings")
+                        MoreSection.UPDATES -> t("TabUpdates")
+                        MoreSection.CHANGELOG -> t("TabChangelog")
+                        MoreSection.STATS -> t("TabStats")
+                        MoreSection.ABOUT -> t("TabHelp")
+                        MoreSection.MENU -> ""
+                    },
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.semantics { heading() }
+                )
+            }
+            HorizontalDivider()
+        }
+
+        when (section) {
+            MoreSection.MENU -> MoreMenuContent(vm, t)
+            MoreSection.FAVORITES -> FavoritesContent(vm, t)
+            MoreSection.HISTORY -> HistoryContent(vm, t)
+            MoreSection.SETTINGS -> SettingsContent(vm, t)
+            MoreSection.UPDATES -> UpdatesContent(vm, t)
+            MoreSection.CHANGELOG -> ChangelogContent(vm, t)
+            MoreSection.STATS -> StatsContent(vm, t)
+            MoreSection.ABOUT -> AboutContent(t, onShowLicenseDialog)
+        }
+    }
+}
+
+@Composable
+private fun MoreMenuContent(vm: MainViewModel, t: (String) -> String) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+    ) {
+        MenuRow(Icons.Default.Favorite, t("TabFavorites"), "Sačuvani audio i video sadržaji") {
+            vm.openMoreSection(MoreSection.FAVORITES)
+        }
+        MenuRow(Icons.Default.History, t("TabHistory"), "Istorija svih preuzetih datoteka") {
+            vm.openMoreSection(MoreSection.HISTORY)
+        }
+        MenuRow(Icons.Default.Settings, t("TabSettings"), "10 jezika, podrazumevani formati, plejer (50%)") {
+            vm.openMoreSection(MoreSection.SETTINGS)
+        }
+        MenuRow(Icons.Default.SystemUpdate, t("TabUpdates"), "GitHub Releases i ažuriranje yt-dlp komponente") {
+            vm.openMoreSection(MoreSection.UPDATES)
+        }
+        MenuRow(Icons.Default.NewReleases, t("TabChangelog"), "Istorija izdanja i novosti verzije 4.2") {
+            vm.openMoreSection(MoreSection.CHANGELOG)
+        }
+        MenuRow(Icons.Default.BarChart, t("TabStats"), "Statistika preuzimanja sa GitHub-a") {
+            vm.openMoreSection(MoreSection.STATS)
+        }
+        MenuRow(Icons.Default.Info, t("TabHelp"), "Autor Darko Tadić, TalkBack pristupačnost i GPL-3.0 licenca") {
+            vm.openMoreSection(MoreSection.ABOUT)
+        }
+    }
+}
+
+@Composable
+private fun MenuRow(icon: ImageVector, title: String, subtitle: String, onClick: () -> Unit) {
+    ListItem(
+        leadingContent = { Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
+        headlineContent = { Text(title, fontWeight = FontWeight.SemiBold) },
+        supportingContent = { Text(subtitle) },
+        modifier = Modifier.clickable(onClick = onClick)
+    )
+    HorizontalDivider()
+}
+
+@Composable
+private fun FavoritesContent(vm: MainViewModel, t: (String) -> String) {
+    val favorites by vm.favorites.collectAsState()
+    var filter by remember { mutableStateOf("") }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        OutlinedTextField(
+            value = filter,
+            onValueChange = {
+                filter = it
+                vm.refreshFavorites(it)
+            },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            label = { Text(t("FavoritesFilterLabel")) }
+        )
+        if (favorites.isNotEmpty()) {
+            OutlinedButton(onClick = { vm.clearFavorites() }) {
+                Text(t("BtnClearFavorites"))
+            }
+        }
+        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(favorites, key = { it.url }) { fav ->
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(fav.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                            Text("${fav.author} • ${fav.source} • ${fav.durationDisplay}", style = MaterialTheme.typography.bodySmall)
+                        }
+                        IconButton(onClick = { vm.playMediaItem(fav.title, fav.url) }) {
+                            Icon(Icons.Default.PlayArrow, contentDescription = "Pusti")
+                        }
+                        IconButton(onClick = {
+                            vm.openActionSheet(
+                                MediaSearchResult(
+                                    title = fav.title,
+                                    author = fav.author,
+                                    durationDisplay = fav.durationDisplay,
+                                    source = fav.source,
+                                    url = fav.url,
+                                    thumbnailUrl = fav.thumbnailUrl,
+                                    isPlaylist = fav.isPlaylist
+                                )
+                            )
+                        }) {
+                            Icon(Icons.Default.Refresh, contentDescription = "Preuzmi")
+                        }
+                        IconButton(onClick = { vm.removeFavorite(fav.url) }) {
+                            Icon(Icons.Default.Delete, contentDescription = t("BtnRemoveFavorite"))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HistoryContent(vm: MainViewModel, t: (String) -> String) {
+    val history by vm.history.collectAsState()
+    var filter by remember { mutableStateOf("") }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        OutlinedTextField(
+            value = filter,
+            onValueChange = {
+                filter = it
+                vm.refreshHistory(it)
+            },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            label = { Text(t("HistoryFilterLabel")) }
+        )
+        if (history.isNotEmpty()) {
+            OutlinedButton(onClick = { vm.clearHistory() }) {
+                Text(t("BtnClearHistory"))
+            }
+        }
+        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(history, key = { it.id }) { item ->
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(item.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                            Text("${item.kind.name} • ${item.format} • ${item.quality} • ${item.fileSize}", style = MaterialTheme.typography.bodySmall)
+                        }
+                        if (item.filePath.isNotBlank()) {
+                            IconButton(onClick = { vm.playMediaItem(item.title, item.filePath) }) {
+                                Icon(Icons.Default.PlayArrow, contentDescription = "Pusti")
+                            }
+                        }
+                        IconButton(onClick = {
+                            vm.enqueueDownload(item.title, item.url, item.kind, item.format, item.quality)
+                        }) {
+                            Icon(Icons.Default.Refresh, contentDescription = t("BtnRedownload"))
+                        }
+                        IconButton(onClick = { vm.deleteHistoryItem(item.id) }) {
+                            Icon(Icons.Default.Delete, contentDescription = t("BtnDeleteItem"))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun SettingsContent(vm: MainViewModel, t: (String) -> String) {
+    val current by vm.settings.collectAsState()
+    var draft by remember(current) { mutableStateOf(current) }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Text(t("SettingsLanguageLabel"), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            SupportedFormatOptions.supportedLanguages.forEach { lang ->
+                FilterChip(
+                    selected = draft.language.equals(lang.code, true),
+                    onClick = {
+                        draft = draft.copy(language = lang.code)
+                        vm.saveSettings(draft)
+                    },
+                    label = { Text(lang.nativeName) }
+                )
+            }
+        }
+
+        HorizontalDivider()
+        Text(t("SettingsAudioFmtLabel"), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            SupportedFormatOptions.audioFormatNames.forEach { fmt ->
+                FilterChip(
+                    selected = draft.defaultAudioFormat.equals(fmt, true),
+                    onClick = { draft = draft.copy(defaultAudioFormat = fmt) },
+                    label = { Text(fmt) }
+                )
+            }
+        }
+
+        Text(t("SettingsAudioQualityLabel"), style = MaterialTheme.typography.labelMedium)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SupportedFormatOptions.audioBitrates.forEach { br ->
+                FilterChip(
+                    selected = draft.defaultAudioQuality == br,
+                    onClick = { draft = draft.copy(defaultAudioQuality = br) },
+                    label = { Text("$br kbps") }
+                )
+            }
+        }
+
+        HorizontalDivider()
+        Text(t("SettingsVideoFmtLabel"), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            SupportedFormatOptions.videoFormats.forEach { fmt ->
+                FilterChip(
+                    selected = draft.defaultVideoFormat.equals(fmt.id, true),
+                    onClick = { draft = draft.copy(defaultVideoFormat = fmt.id) },
+                    label = { Text(fmt.id.uppercase()) }
+                )
+            }
+        }
+
+        Text(t("SettingsVideoResLabel"), style = MaterialTheme.typography.labelMedium)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            SupportedFormatOptions.videoResolutions.forEach { r ->
+                FilterChip(
+                    selected = draft.defaultVideoResolution.equals(r.id, true),
+                    onClick = { draft = draft.copy(defaultVideoResolution = r.id) },
+                    label = { Text(r.id) }
+                )
+            }
+        }
+
+        HorizontalDivider()
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(t("SettingsSaveHistoryCheck"), modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+            Switch(
+                checked = draft.saveDownloadHistory,
+                onCheckedChange = { draft = draft.copy(saveDownloadHistory = it) }
+            )
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(t("SettingsAutoUpdateCheck"), modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+            Switch(
+                checked = draft.autoCheckUpdates,
+                onCheckedChange = { draft = draft.copy(autoCheckUpdates = it) }
+            )
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(t("SettingsAutoUpdateYtCheck"), modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+            Switch(
+                checked = draft.autoUpdateYtDlp,
+                onCheckedChange = { draft = draft.copy(autoUpdateYtDlp = it) }
+            )
+        }
+
+        Button(
+            onClick = { vm.saveSettings(draft) },
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(t("BtnSaveSettings"))
+        }
+        OutlinedButton(
+            onClick = { vm.resetSettings() },
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(t("BtnResetSettings"))
+        }
+    }
+}
+
+@Composable
+private fun UpdatesContent(vm: MainViewModel, t: (String) -> String) {
+    val info by vm.updateInfo.collectAsState()
+    val checking by vm.isCheckingUpdate.collectAsState()
+    val ytDlpVer by vm.ytDlpVersion.collectAsState()
+    val ctx = LocalContext.current
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Card(modifier = Modifier.fillMaxWidth()) {
+            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("${t("UpdatesCurrentVersion")}: ${BuildConfig.VERSION_NAME}", fontWeight = FontWeight.Bold)
+                Text("${t("UpdatesLatestVersion")}: ${info.latestVersion}")
+                Text("yt-dlp: $ytDlpVer")
+                Text(info.message, style = MaterialTheme.typography.bodySmall)
+            }
+        }
+
+        if (checking) {
+            CircularProgressIndicator(modifier = Modifier.align(Alignment.CenterHorizontally))
+        }
+
+        Button(
+            onClick = { vm.checkForAppUpdates() },
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(t("BtnCheckUpdates"))
+        }
+
+        if (info.isUpdateAvailable && info.apkDownloadUrl.isNotBlank()) {
+            FilledTonalButton(
+                onClick = {
+                    ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(info.apkDownloadUrl)))
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("Preuzmi novi APK (${info.latestVersion})")
+            }
+        }
+
+        FilledTonalButton(
+            onClick = { vm.updateYtDlpComponent() },
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(t("BtnUpdateYtDlp"))
+        }
+
+        OutlinedButton(
+            onClick = {
+                ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(GitHubService.REPO_HTML_URL)))
+            },
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(t("StatsOpenRepoBtn"))
+        }
+
+        if (info.releaseNotes.isNotBlank()) {
+            Text(t("UpdatesNotesHeader"), fontWeight = FontWeight.Bold)
+            Text(info.releaseNotes, style = MaterialTheme.typography.bodySmall)
+        }
+    }
+}
+
+@Composable
+private fun ChangelogContent(vm: MainViewModel, t: (String) -> String) {
+    val entries by vm.changelog.collectAsState()
+    val note by vm.changelogNote.collectAsState()
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(note, style = MaterialTheme.typography.labelMedium)
+            OutlinedButton(onClick = { vm.loadChangelog() }) {
+                Text(t("BtnRefreshChangelog"))
+            }
+        }
+        LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            items(entries, key = { it.tagName + it.version }) { e ->
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(e.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        if (e.publishedAt.isNotBlank()) {
+                            Text(e.publishedAt, style = MaterialTheme.typography.labelSmall)
+                        }
+                        Text(e.body, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StatsContent(vm: MainViewModel, t: (String) -> String) {
+    val stats by vm.stats.collectAsState()
+    val ctx = LocalContext.current
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Card(modifier = Modifier.fillMaxWidth()) {
+            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("Android APK preuzimanja: ${stats.apkDownloads}", fontWeight = FontWeight.Bold)
+                Text("${t("StatsTotalLabel")}: ${stats.totalDownloads}")
+                Text("${t("StatsLatestLabel")}: ${stats.latestReleaseTag} (${stats.statusNote})", style = MaterialTheme.typography.bodySmall)
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = { vm.refreshStats() }, modifier = Modifier.weight(1f)) {
+                Text(t("StatsRefreshBtn"))
+            }
+            OutlinedButton(
+                onClick = { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(GitHubService.REPO_HTML_URL))) },
+                modifier = Modifier.weight(1f)
+            ) {
+                Text("GitHub")
+            }
+        }
+        stats.assets.forEach { asset ->
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(12.dp)) {
+                    Text(asset.assetName, fontWeight = FontWeight.SemiBold)
+                    Text("${asset.releaseTag} • ${asset.packageType} • ${asset.downloadCount} preuzimanja", style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
+        Text(t("StatsDisclaimer"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun AboutContent(t: (String) -> String, onShowLicenseDialog: () -> Unit) {
+    val ctx = LocalContext.current
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Card(modifier = Modifier.fillMaxWidth()) {
+            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("Dare Media Downloader 4.2 (Android)", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Text("Verzija: ${BuildConfig.VERSION_NAME} (Android 8.0+ / API 26+)")
+                Text(t("HelpAuthorInfo"))
+                Text(t("HelpLicenseInfo"))
+                Spacer(Modifier.height(4.dp))
+                Text(t("HelpAuthorBio"), style = MaterialTheme.typography.bodySmall)
+            }
+        }
+
+        Card(modifier = Modifier.fillMaxWidth()) {
+            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("TalkBack pristupačnost", fontWeight = FontWeight.Bold)
+                Text(
+                    "Sve kartice, dugmad, liste rezultata, meni formata (10 audio + 10 video) i ugrađeni plejer potpuno su označeni za Android TalkBack čitač ekrana.",
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
+        }
+
+        Card(modifier = Modifier.fillMaxWidth()) {
+            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(t("HelpPlatformsTitle"), fontWeight = FontWeight.Bold)
+                Text(t("HelpPlatformsBody"), style = MaterialTheme.typography.bodySmall)
+            }
+        }
+
+        Button(onClick = onShowLicenseDialog, modifier = Modifier.fillMaxWidth()) {
+            Text(t("BtnOpenLicense"))
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(
+                onClick = { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(GitHubService.REPO_HTML_URL))) },
+                modifier = Modifier.weight(1f)
+            ) {
+                Text("Android GitHub")
+            }
+            OutlinedButton(
+                onClick = { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(GitHubService.WINDOWS_REPO_HTML_URL))) },
+                modifier = Modifier.weight(1f)
+            ) {
+                Text("Windows GitHub")
+            }
+        }
+        OutlinedButton(
+            onClick = { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(GitHubService.AUTHOR_TELEGRAM))) },
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text("Telegram: @Dare988")
+        }
+    }
+}
+
+@Composable
+fun LicenseDialog(
+    licenseText: String,
+    t: (String) -> String,
+    mustAccept: Boolean,
+    onAccept: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = { if (!mustAccept) onDismiss() },
+        title = { Text(t("LicenseHeader")) },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(320.dp)
+                    .verticalScroll(rememberScrollState())
+            ) {
+                Text(licenseText, style = MaterialTheme.typography.bodySmall)
+            }
+        },
+        confirmButton = {
+            Button(onClick = onAccept) {
+                Text("I Agree")
+            }
+        },
+        dismissButton = {
+            if (!mustAccept) {
+                TextButton(onClick = onDismiss) {
+                    Text(t("BtnClose"))
+                }
+            }
+        }
+    )
+}

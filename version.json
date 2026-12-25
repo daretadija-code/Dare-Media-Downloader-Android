@@ -1,0 +1,9 @@
+{
+  "version": "4.2",
+  "androidVersionCode": 40200,
+  "minAndroidSdk": 26,
+  "targetAndroidSdk": 35,
+  "androidApplicationId": "com.daremediadownloader.android",
+  "windowsRepo": "daretadija-code/Dare-Media-Downloader",
+  "androidRepo": "daretadija-code/Dare-Media-Downloader-Android"
+}
