@@ -101,7 +101,7 @@ fun HomeScreen(
                     modifier = Modifier.semantics { heading() }
                 )
                 Text(
-                    text = "Autor: Darko Tadić • Android • Verzija 4.2 • GNU GPL-3.0-only",
+                    text = t("AppSubtitle"),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
                 )
@@ -130,7 +130,7 @@ fun HomeScreen(
                     onValueChange = { quickInput = it },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
-                    placeholder = { Text("YouTube, SoundCloud, Vimeo, URL...") },
+                    placeholder = { Text(t("QuickInputPlaceholder")) },
                     trailingIcon = {
                         IconButton(
                             onClick = {
@@ -138,7 +138,7 @@ fun HomeScreen(
                                 if (clip.isNotBlank()) quickInput = clip.trim()
                             }
                         ) {
-                            Icon(Icons.Default.ContentPaste, contentDescription = "Nalepi iz privremene memorije")
+                            Icon(Icons.Default.ContentPaste, contentDescription = t("PasteFromClipboard"))
                         }
                     }
                 )
@@ -234,11 +234,11 @@ fun HomeScreen(
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = "yt-dlp: ${if (engineReady) "OK ($ytDlpVersion)" else "Inicijalizacija..."}",
+                    text = "yt-dlp: ${if (engineReady) "OK ($ytDlpVersion)" else t("EngineInitializing")}",
                     style = MaterialTheme.typography.bodySmall
                 )
                 Text(
-                    text = "FFmpeg (10 audio + 10 video formata): ${if (ffmpegReady) "OK (Spremno)" else "Inicijalizacija..."}",
+                    text = "${t("EngineFfmpegFormats")}: ${if (ffmpegReady) "OK (${t("EngineReady")})" else t("EngineInitializing")}",
                     style = MaterialTheme.typography.bodySmall
                 )
             }
@@ -259,7 +259,7 @@ fun HomeScreen(
                 ) {
                     Icon(Icons.Default.PlaylistPlay, contentDescription = null)
                     Spacer(Modifier.padding(horizontal = 3.dp))
-                    Text("Plejliste")
+                    Text(t("SubTabPlaylists"))
                 }
                 OutlinedButton(
                     onClick = { vm.selectTab(MainTab.PLAYER) },
@@ -267,7 +267,7 @@ fun HomeScreen(
                 ) {
                     Icon(Icons.Default.PlayCircle, contentDescription = null)
                     Spacer(Modifier.padding(horizontal = 3.dp))
-                    Text("Plejer (50%)")
+                    Text("${t("NavPlayer")} (50%)")
                 }
             }
             Row(
@@ -280,7 +280,7 @@ fun HomeScreen(
                 ) {
                     Icon(Icons.Default.Favorite, contentDescription = null)
                     Spacer(Modifier.padding(horizontal = 3.dp))
-                    Text("Omiljeni")
+                    Text(t("HomeTotalFavorites"))
                 }
                 OutlinedButton(
                     onClick = { vm.openMoreSection(MoreSection.HISTORY) },
@@ -288,7 +288,7 @@ fun HomeScreen(
                 ) {
                     Icon(Icons.Default.History, contentDescription = null)
                     Spacer(Modifier.padding(horizontal = 3.dp))
-                    Text("Istorija")
+                    Text(t("TabHistory"))
                 }
             }
             Row(

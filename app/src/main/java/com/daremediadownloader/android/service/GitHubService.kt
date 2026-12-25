@@ -248,12 +248,26 @@ class GitHubService(private val db: DatabaseHelper) {
 
         fun bundledChangelog(): List<ChangelogEntry> = listOf(
             ChangelogEntry(
+                version = "4.3",
+                tagName = "v4.3",
+                title = "Dare Media Downloader 4.3 (Android)",
+                publishedAt = "2026-12-25",
+                releaseUrl = "$REPO_HTML_URL/releases/tag/v4.3",
+                isLatest = true,
+                body = """
+                    What's New in 4.3 (Unified Windows & Android release):
+                    • 20 complete languages: English (default), Srpski (latinica), Српски (ћирилица), Hrvatski, Bosanski, Deutsch, Français, Español, Italiano, Русский, Português, Polski, Türkçe, Nederlands, Українська, Čeština, Română, Български, Ελληνικά, Magyar.
+                    • English is now the automatic default language on first launch.
+                    • 100% localized UI across all tabs, menus, dialogs, player, downloads, settings, updates, and TalkBack labels.
+                """.trimIndent()
+            ),
+            ChangelogEntry(
                 version = "4.2",
                 tagName = "v4.2",
                 title = "Dare Media Downloader 4.2 (Android)",
                 publishedAt = "2026-12-25",
                 releaseUrl = "$REPO_HTML_URL/releases/tag/v4.2",
-                isLatest = true,
+                isLatest = false,
                 body = """
                     Prvo zvanično Android izdanje generacije 4.2 (u potpunosti usklađeno sa Windows verzijom 4.2):
                     • Pretraživanje YouTube videa, plejlista i SoundCloud sadržaja ili direktan unos/deljenje URL linka iz drugih aplikacija.

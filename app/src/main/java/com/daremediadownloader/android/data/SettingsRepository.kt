@@ -41,7 +41,7 @@ class SettingsRepository(private val context: Context) {
             defaultVideoFormat = p[Keys.DEFAULT_VIDEO_FORMAT] ?: "mp4",
             defaultVideoResolution = p[Keys.DEFAULT_VIDEO_RESOLUTION] ?: "1080p",
             maxConcurrentDownloads = (p[Keys.MAX_CONCURRENT] ?: 2).coerceIn(1, 4),
-            language = p[Keys.LANGUAGE] ?: "sr-Latn",
+            language = p[Keys.LANGUAGE] ?: "en",
             autoCheckUpdates = p[Keys.AUTO_CHECK_UPDATES] ?: true,
             autoUpdateYtDlp = p[Keys.AUTO_UPDATE_YTDLP] ?: true,
             saveDownloadHistory = p[Keys.SAVE_HISTORY] ?: true,

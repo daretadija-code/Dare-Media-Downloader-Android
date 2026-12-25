@@ -141,32 +141,32 @@ fun DareMediaDownloaderRoot(
                 NavigationBarItem(
                     selected = selectedTab == MainTab.HOME,
                     onClick = { vm.selectTab(MainTab.HOME) },
-                    icon = { Icon(Icons.Default.Home, contentDescription = "Početna") },
-                    label = { Text("Početna") }
+                    icon = { Icon(Icons.Default.Home, contentDescription = t("NavHome")) },
+                    label = { Text(t("NavHome")) }
                 )
                 NavigationBarItem(
                     selected = selectedTab == MainTab.SEARCH,
                     onClick = { vm.selectTab(MainTab.SEARCH) },
-                    icon = { Icon(Icons.Default.Search, contentDescription = "Pretraga") },
-                    label = { Text("Pretraga") }
+                    icon = { Icon(Icons.Default.Search, contentDescription = t("NavSearch")) },
+                    label = { Text(t("NavSearch")) }
                 )
                 NavigationBarItem(
                     selected = selectedTab == MainTab.DOWNLOADS,
                     onClick = { vm.selectTab(MainTab.DOWNLOADS) },
-                    icon = { Icon(Icons.Default.Download, contentDescription = "Preuzimanja") },
-                    label = { Text("Preuzimanja") }
+                    icon = { Icon(Icons.Default.Download, contentDescription = t("NavDownloads")) },
+                    label = { Text(t("NavDownloads")) }
                 )
                 NavigationBarItem(
                     selected = selectedTab == MainTab.PLAYER,
                     onClick = { vm.selectTab(MainTab.PLAYER) },
-                    icon = { Icon(Icons.Default.PlayCircle, contentDescription = "Plejer") },
-                    label = { Text("Plejer") }
+                    icon = { Icon(Icons.Default.PlayCircle, contentDescription = t("NavPlayer")) },
+                    label = { Text(t("NavPlayer")) }
                 )
                 NavigationBarItem(
                     selected = selectedTab == MainTab.MORE,
                     onClick = { vm.selectTab(MainTab.MORE) },
-                    icon = { Icon(Icons.Default.Menu, contentDescription = "Više") },
-                    label = { Text("Više") }
+                    icon = { Icon(Icons.Default.Menu, contentDescription = t("NavMore")) },
+                    label = { Text(t("NavMore")) }
                 )
             }
         }
@@ -213,7 +213,7 @@ fun DareMediaDownloaderRoot(
             onToggleFavorite = { vm.toggleFavorite(item) },
             onCopyLink = {
                 clipboard.setText(AnnotatedString(item.url))
-                vm.showStatus("Link je kopiran.")
+                vm.showStatus(t("StatusLinkCopied"))
             }
         )
     }

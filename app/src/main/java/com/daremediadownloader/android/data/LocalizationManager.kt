@@ -20,10 +20,10 @@ class LocalizationManager(private val context: Context) {
     private val cache = mutableMapOf<String, Map<String, String>>()
     private val englishFallback: Map<String, String> = loadDictionary("en")
 
-    private val _currentLanguage = MutableStateFlow("sr-Latn")
+    private val _currentLanguage = MutableStateFlow(DEFAULT_LANGUAGE)
     val currentLanguage: StateFlow<String> = _currentLanguage.asStateFlow()
 
-    private val _strings = MutableStateFlow(loadDictionary("sr-Latn").ifEmpty { englishFallback })
+    private val _strings = MutableStateFlow(englishFallback)
     val strings: StateFlow<Map<String, String>> = _strings.asStateFlow()
 
     fun setLanguage(code: String) {
@@ -63,8 +63,10 @@ class LocalizationManager(private val context: Context) {
     }
 
     companion object {
+        const val DEFAULT_LANGUAGE = "en"
+
         fun normalizeLanguageCode(code: String?): String {
-            if (code.isNullOrBlank()) return "sr-Latn"
+            if (code.isNullOrBlank()) return DEFAULT_LANGUAGE
             val c = code.trim()
             if (c.equals("sr", ignoreCase = true) || c.equals("sr-latn", ignoreCase = true)) {
                 return "sr-Latn"

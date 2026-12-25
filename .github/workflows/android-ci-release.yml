@@ -186,8 +186,9 @@ jobs:
           # Dare Media Downloader ${VERSION} (Android)
 
           **Autor:** Darko Tadić (\`dare.tadija@gmail.com\` | https://t.me/Dare988)
-          **Verzija:** ${VERSION} (ista generacija kao Windows verzija 4.2)
+          **Verzija:** ${VERSION} (ista generacija kao Windows verzija ${VERSION})
           **Minimalna verzija Androida:** Android 8.0 (API 26)
+          **Podrazumevani jezik / Default Language:** English (20 potpuno prevedenih jezika / 20 complete languages)
           **Licenca:** GNU GPL-3.0-only
 
           ---
@@ -195,15 +196,16 @@ jobs:
           ## Preuzimanje / Download
 
           - **Android APK:** [${APK_NAME}](https://github.com/daretadija-code/Dare-Media-Downloader-Android/releases/download/${TAG}/${APK_NAME})
-          - **Windows verzija 4.2:** https://github.com/daretadija-code/Dare-Media-Downloader/releases/latest
+          - **Windows verzija ${VERSION}:** https://github.com/daretadija-code/Dare-Media-Downloader/releases/tag/${TAG}
 
           ## Funkcionalnosti verzije ${VERSION}
 
+          - **20 potpuno prevedenih jezika (English podrazumevani pri prvom pokretanju):** English, Srpski (latinica), Српски (ћирилица), Hrvatski, Bosanski, Deutsch, Français, Español, Italiano, Русский, Português, Polski, Türkçe, Nederlands, Українська, Čeština, Română, Български, Ελληνικά, Magyar.
           - Pretraživanje YouTube videa, plejlista i SoundCloud sadržaja ili direktan unos / deljenje linka (*Share*).
           - **10 funkcionalnih audio formata:** MP3, M4A, OPUS, AAC (izvorni) + FLAC, WAV, OGG Vorbis, WMA, AIFF, AC3 (FFmpeg).
           - **10 funkcionalnih video formata:** MP4, MKV, WEBM, MOV (izvorni) + AVI, WMV, FLV, MPEG, TS, 3GP (FFmpeg) uz izbor rezolucije (360p – 4K).
           - **Ugrađeni Media3 audio/video plejer** sa podrazumevanom jačinom zvuka **50%** (automatsko pamćenje).
-          - **Omiljeni**, **Istorija**, **Plejliste**, **10 jezika interfejsa**, **ažuriranje \`yt-dlp\` komponente**, **GitHub ažuriranja**, **Statistika** i **TalkBack pristupačnost**.
+          - **Omiljeni**, **Istorija**, **Plejliste**, **ažuriranje \`yt-dlp\` komponente**, **GitHub ažuriranja**, **Statistika** i **TalkBack pristupačnost**.
 
           ## SHA-256 kontrolni zbir
 

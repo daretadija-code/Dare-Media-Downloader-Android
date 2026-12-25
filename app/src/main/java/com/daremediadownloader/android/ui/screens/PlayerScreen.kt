@@ -116,7 +116,7 @@ fun PlayerScreen(
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Text(
-                    text = state.title.ifBlank { "Izaberite sadržaj iz Pretrage, Preuzimanja, Omiljenih ili otvorite lokalnu datoteku." },
+                    text = state.title.ifBlank { t("PlayerEmptyHint") },
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold
                 )
@@ -199,7 +199,7 @@ fun PlayerScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "${t("PlayerVolumeLabel")} ${if (state.isMuted) "0% (Utišano)" else "${state.volumePercent}%"}",
+                        text = "${t("PlayerVolumeLabel")} ${if (state.isMuted) "0% (${t("PlayerMutedShort")})" else "${state.volumePercent}%"}",
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold
                     )
@@ -244,7 +244,7 @@ fun PlayerScreen(
             onClick = { vm.setPlayerVolume(50) },
             modifier = Modifier.fillMaxWidth()
         ) {
-            Text("Vrati podrazumevanu jačinu zvuka (50%)")
+            Text(t("PlayerResetVolume50"))
         }
     }
 }

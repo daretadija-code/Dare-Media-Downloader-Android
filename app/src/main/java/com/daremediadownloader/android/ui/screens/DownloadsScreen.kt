@@ -71,17 +71,17 @@ fun DownloadsScreen(
             Tab(
                 selected = subTab == DownloadsSubTab.QUEUE,
                 onClick = { vm.selectDownloadsSubTab(DownloadsSubTab.QUEUE) },
-                text = { Text("Preuzimanja") }
+                text = { Text(t("SubTabQueue")) }
             )
             Tab(
                 selected = subTab == DownloadsSubTab.DIRECT_URL,
                 onClick = { vm.selectDownloadsSubTab(DownloadsSubTab.DIRECT_URL) },
-                text = { Text("Audio / Video") }
+                text = { Text(t("SubTabDirectUrl")) }
             )
             Tab(
                 selected = subTab == DownloadsSubTab.PLAYLISTS,
                 onClick = { vm.selectDownloadsSubTab(DownloadsSubTab.PLAYLISTS) },
-                text = { Text("Plejliste") }
+                text = { Text(t("SubTabPlaylists")) }
             )
         }
 
@@ -132,7 +132,7 @@ private fun QueueContent(vm: MainViewModel, t: (String) -> String) {
 
         if (downloads.isEmpty()) {
             Text(
-                text = "Lista preuzimanja je prazna. Pokrenite preuzimanje iz Pretrage ili kartice Audio / Video.",
+                text = t("DownloadsEmptyHint"),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 24.dp)
@@ -267,14 +267,14 @@ private fun DirectUrlContent(vm: MainViewModel, t: (String) -> String) {
             value = url,
             onValueChange = vm::updateDirectUrl,
             modifier = Modifier.fillMaxWidth(),
-            label = { Text("URL adresa (YouTube, SoundCloud, Vimeo, itd.)") },
+            label = { Text(t("UrlPlaceholder")) },
             singleLine = true,
             trailingIcon = {
                 IconButton(onClick = {
                     val clip = clipboard.getText()?.text.orEmpty()
                     if (clip.isNotBlank()) vm.updateDirectUrl(clip.trim())
                 }) {
-                    Icon(Icons.Default.ContentPaste, contentDescription = "Nalepi link")
+                    Icon(Icons.Default.ContentPaste, contentDescription = t("PasteFromClipboard"))
                 }
             }
         )
@@ -310,12 +310,12 @@ private fun DirectUrlContent(vm: MainViewModel, t: (String) -> String) {
             FilterChip(
                 selected = kind == MediaDownloadKind.AUDIO,
                 onClick = { kind = MediaDownloadKind.AUDIO },
-                label = { Text("Audio (10 formata)") }
+                label = { Text(t("Audio10Label")) }
             )
             FilterChip(
                 selected = kind == MediaDownloadKind.VIDEO,
                 onClick = { kind = MediaDownloadKind.VIDEO },
-                label = { Text("Video (10 formata)") }
+                label = { Text(t("Video10Label")) }
             )
         }
 
@@ -341,7 +341,7 @@ private fun DirectUrlContent(vm: MainViewModel, t: (String) -> String) {
                 }
             }
             if (audioFormat.equals("mp3", true)) {
-                Text("MP3 kvalitet (kbps):", style = MaterialTheme.typography.labelMedium)
+                Text(t("Mp3QualityLabel"), style = MaterialTheme.typography.labelMedium)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     SupportedFormatOptions.audioBitrates.forEach { br ->
                         FilterChip(

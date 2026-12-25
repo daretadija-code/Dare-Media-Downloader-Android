@@ -642,14 +642,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun saveSettings(updated: AppSettings) {
         viewModelScope.launch {
             settingsRepo.saveSettings(updated)
-            showStatus("Podešavanja su sačuvana.")
+            showStatus(localization.get("StatusSettingsSaved"))
         }
     }
 
     fun resetSettings() {
         viewModelScope.launch {
             settingsRepo.resetDefaults(keepLicense = true)
-            showStatus("Vraćena su podrazumevana podešavanja (jačina zvuka 50%).")
+            showStatus(localization.get("StatusSettingsReset"))
         }
     }
 

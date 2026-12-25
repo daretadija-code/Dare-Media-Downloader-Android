@@ -1,4 +1,4 @@
-// Dare Media Downloader 4.2 for Android — Original software by Darko Tadić
+// Dare Media Downloader 4.3 for Android — Original software by Darko Tadić
 // Copyright (C) 2026 Darko Tadić
 // SPDX-License-Identifier: GPL-3.0-only
 
@@ -32,8 +32,8 @@ class AppLaunchInstrumentedTest {
     val composeRule = createAndroidComposeRule<MainActivity>()
 
     @Test
-    fun appLaunchesAcceptsLicenseAndNavigatesMainTabs() {
-        assertEquals("4.2", BuildConfig.VERSION_NAME)
+    fun appLaunchesInEnglishByDefaultAcceptsLicenseAndNavigatesMainTabs() {
+        assertEquals("4.3", BuildConfig.VERSION_NAME)
 
         composeRule.waitForIdle()
         // Accept first-run GPL-3.0-only license dialog if displayed
@@ -43,15 +43,15 @@ class AppLaunchInstrumentedTest {
             composeRule.waitForIdle()
         }
 
-        // Verify Home and main navigation tabs render cleanly
-        composeRule.onNodeWithText("Dare Media Downloader 4.2").assertIsDisplayed()
-        composeRule.onNodeWithText("Pretraga").performClick()
+        // Clean install MUST default to English (v4.3)
+        composeRule.onNodeWithText("Dare Media Downloader 4.3").assertIsDisplayed()
+        composeRule.onNodeWithText("Search").performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("Preuzimanja").performClick()
+        composeRule.onNodeWithText("Downloads").performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("Plejer").performClick()
+        composeRule.onNodeWithText("Player").performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("Više").performClick()
+        composeRule.onNodeWithText("More").performClick()
         composeRule.waitForIdle()
     }
 }

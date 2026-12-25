@@ -21,10 +21,10 @@ enum class DownloadStatus {
 }
 
 enum class SearchScope(val displayLabelKey: String) {
-    YOUTUBE_VIDEOS_AND_PLAYLISTS("YouTube (Video + Plejliste)"),
-    YOUTUBE_VIDEOS_ONLY("YouTube (Samo video)"),
-    YOUTUBE_PLAYLISTS_ONLY("YouTube (Samo plejliste)"),
-    SOUNDCLOUD("SoundCloud")
+    YOUTUBE_VIDEOS_AND_PLAYLISTS("ScopeYtBoth"),
+    YOUTUBE_VIDEOS_ONLY("ScopeYtVideos"),
+    YOUTUBE_PLAYLISTS_ONLY("ScopeYtPlaylists"),
+    SOUNDCLOUD("ScopeSoundCloud")
 }
 
 data class AudioFormatPreset(
@@ -60,16 +60,26 @@ data class LanguageOption(
 
 object SupportedFormatOptions {
     val supportedLanguages: List<LanguageOption> = listOf(
+        LanguageOption("en", "English"),
         LanguageOption("sr-Latn", "Srpski (latinica)"),
         LanguageOption("sr-Cyrl", "Српски (ћирилица)"),
-        LanguageOption("en", "English"),
         LanguageOption("hr", "Hrvatski"),
         LanguageOption("bs", "Bosanski"),
         LanguageOption("de", "Deutsch"),
         LanguageOption("fr", "Français"),
         LanguageOption("es", "Español"),
         LanguageOption("it", "Italiano"),
-        LanguageOption("ru", "Русский")
+        LanguageOption("ru", "Русский"),
+        LanguageOption("pt", "Português"),
+        LanguageOption("pl", "Polski"),
+        LanguageOption("tr", "Türkçe"),
+        LanguageOption("nl", "Nederlands"),
+        LanguageOption("uk", "Українська"),
+        LanguageOption("cs", "Čeština"),
+        LanguageOption("ro", "Română"),
+        LanguageOption("bg", "Български"),
+        LanguageOption("el", "Ελληνικά"),
+        LanguageOption("hu", "Magyar")
     )
 
     /** 10 functional audio formats: 4 native/direct + 6 FFmpeg-converted (matching Windows 4.2). */
@@ -275,7 +285,7 @@ data class AppSettings(
     val defaultVideoFormat: String = "mp4",
     val defaultVideoResolution: String = "1080p",
     val maxConcurrentDownloads: Int = 2,
-    val language: String = "sr-Latn",
+    val language: String = "en",
     val autoCheckUpdates: Boolean = true,
     val autoUpdateYtDlp: Boolean = true,
     val saveDownloadHistory: Boolean = true,

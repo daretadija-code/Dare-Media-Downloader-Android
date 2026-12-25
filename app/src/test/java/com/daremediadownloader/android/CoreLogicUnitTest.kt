@@ -1,4 +1,4 @@
-// Dare Media Downloader 4.2 for Android — Original software by Darko Tadić
+// Dare Media Downloader 4.3 for Android — Original software by Darko Tadić
 // Copyright (C) 2026 Darko Tadić
 // SPDX-License-Identifier: GPL-3.0-only
 
@@ -13,15 +13,17 @@ import com.daremediadownloader.android.model.SupportedFormatOptions
 import com.daremediadownloader.android.service.FfmpegConversionHelper
 import com.daremediadownloader.android.service.GitHubService
 import com.daremediadownloader.android.service.YtDlpEngineService
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 
 class CoreLogicUnitTest {
 
     @Test
-    fun tenAudioAndTenVideoFormatsMatchWindows42() {
+    fun twentyLanguagesEnglishDefaultAnd20FormatsMatchWindows43() {
         assertEquals(10, SupportedFormatOptions.contextAudioFormats.size)
         assertEquals(4, SupportedFormatOptions.nativeAudioFormats.size)
         assertEquals(6, SupportedFormatOptions.convertedAudioFormats.size)
@@ -30,8 +32,37 @@ class CoreLogicUnitTest {
         assertEquals(4, SupportedFormatOptions.nativeVideoFormats.size)
         assertEquals(6, SupportedFormatOptions.convertedVideoFormats.size)
 
-        assertEquals(10, SupportedFormatOptions.supportedLanguages.size)
+        assertEquals(20, SupportedFormatOptions.supportedLanguages.size)
+        assertEquals("en", SupportedFormatOptions.supportedLanguages.first().code)
+        assertEquals("en", AppSettings().language)
+        assertEquals("en", LocalizationManager.DEFAULT_LANGUAGE)
+        assertEquals("en", LocalizationManager.normalizeLanguageCode(null))
         assertEquals(50, AppSettings.DEFAULT_PLAYER_VOLUME)
+    }
+
+    @Test
+    fun all20LocalizationAssetsHave100PercentKeyParity() {
+        val locDir = File("src/main/assets/localization")
+        assertTrue("Expected localization dir at ${locDir.absolutePath}", locDir.isDirectory)
+
+        val enFile = File(locDir, "en.json")
+        assertTrue("Missing en.json", enFile.exists())
+        val enJson = JSONObject(enFile.readText(Charsets.UTF_8))
+        val enKeys = enJson.keys().asSequence().toSet()
+        assertTrue("Expected >= 240 keys in en.json, got ${enKeys.size}", enKeys.size >= 240)
+
+        for (lang in SupportedFormatOptions.supportedLanguages) {
+            val f = File(locDir, "${lang.code}.json")
+            assertTrue("Missing asset for language ${lang.code}", f.exists())
+            val obj = JSONObject(f.readText(Charsets.UTF_8))
+            for (k in enKeys) {
+                assertTrue("Language ${lang.code} missing key $k", obj.has(k))
+                assertTrue(
+                    "Language ${lang.code} has blank value for $k",
+                    obj.optString(k, "").isNotBlank()
+                )
+            }
+        }
     }
 
     @Test
@@ -70,10 +101,10 @@ class CoreLogicUnitTest {
 
     @Test
     fun jsonLinesParserNormalizesYouTubeEntries() {
-        val json = """{"id":"abc123","title":"Pesma","uploader":"Izvodjac","duration":185,"ie_key":"Youtube"}"""
+        val json = """{"id":"abc123","title":"Song","uploader":"Artist","duration":185,"ie_key":"Youtube"}"""
         val list = YtDlpEngineService.parseJsonLines(json)
         assertEquals(1, list.size)
-        assertEquals("Pesma", list[0].title)
+        assertEquals("Song", list[0].title)
         assertEquals("https://www.youtube.com/watch?v=abc123", list[0].url)
         assertEquals("3:05", list[0].durationDisplay)
         assertEquals("YouTube", list[0].source)
@@ -82,10 +113,10 @@ class CoreLogicUnitTest {
 
     @Test
     fun mnemonicCleaningAndVersionComparisonWork() {
-        assertEquals("Pusti", LocalizationManager.cleanMnemonic("_Pusti"))
-        assertEquals("Preuzmi", LocalizationManager.cleanMnemonic("P_reuzmi"))
-        assertTrue(GitHubService.compareVersions("4.3", "4.2") > 0)
-        assertEquals(0, GitHubService.compareVersions("v4.2", "4.2"))
-        assertTrue(GitHubService.compareVersions("4.1", "4.2") < 0)
+        assertEquals("Play", LocalizationManager.cleanMnemonic("_Play"))
+        assertEquals("Download", LocalizationManager.cleanMnemonic("_Download"))
+        assertTrue(GitHubService.compareVersions("4.4", "4.3") > 0)
+        assertEquals(0, GitHubService.compareVersions("v4.3", "4.3"))
+        assertTrue(GitHubService.compareVersions("4.2", "4.3") < 0)
     }
 }

@@ -1,6 +1,6 @@
 {
-  "version": "4.2",
-  "androidVersionCode": 40200,
+  "version": "4.3",
+  "androidVersionCode": 40300,
   "minAndroidSdk": 26,
   "targetAndroidSdk": 35,
   "androidApplicationId": "com.daremediadownloader.android",

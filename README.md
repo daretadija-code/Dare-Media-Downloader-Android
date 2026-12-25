@@ -1,11 +1,12 @@
-# Dare Media Downloader 4.2 (Android)
+# Dare Media Downloader 4.3 (Android)
 
 **Autor:** Darko Tadić (`dare.tadija@gmail.com` | https://t.me/Dare988)  
-**Verzija:** 4.2  
+**Verzija:** 4.3  
 **Platforma:** Android 8.0+ (API 26–35, univerzalni APK)  
+**Podrazumevani jezik:** English (20 potpuno prevedenih jezika)  
 **Licenca:** GNU GPL-3.0-only  
 **Android GitHub repozitorijum:** https://github.com/daretadija-code/Dare-Media-Downloader-Android  
-**Windows verzija (4.2):** https://github.com/daretadija-code/Dare-Media-Downloader
+**Windows verzija (4.3):** https://github.com/daretadija-code/Dare-Media-Downloader
 
 ---
 

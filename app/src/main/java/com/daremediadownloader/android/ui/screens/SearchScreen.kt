@@ -76,7 +76,7 @@ fun SearchScreen(
                 modifier = Modifier.weight(1f),
                 singleLine = true,
                 label = { Text(t("BtnSearch")) },
-                placeholder = { Text("Pevač, pesma, plejlista ili URL...") }
+                placeholder = { Text(t("SearchPlaceholder")) }
             )
             Button(
                 onClick = { vm.performSearch() },
@@ -94,7 +94,7 @@ fun SearchScreen(
                 FilterChip(
                     selected = scope == s,
                     onClick = { vm.updateSearchScope(s) },
-                    label = { Text(s.displayLabelKey) }
+                    label = { Text(t(s.displayLabelKey)) }
                 )
             }
         }

@@ -87,7 +87,7 @@ fun MoreScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 IconButton(onClick = { vm.openMoreSection(MoreSection.MENU) }) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Nazad")
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = t("NavBack"))
                 }
                 Text(
                     text = when (section) {
@@ -128,25 +128,25 @@ private fun MoreMenuContent(vm: MainViewModel, t: (String) -> String) {
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
     ) {
-        MenuRow(Icons.Default.Favorite, t("TabFavorites"), "Sačuvani audio i video sadržaji") {
+        MenuRow(Icons.Default.Favorite, t("TabFavorites"), t("MoreFavoritesDesc")) {
             vm.openMoreSection(MoreSection.FAVORITES)
         }
-        MenuRow(Icons.Default.History, t("TabHistory"), "Istorija svih preuzetih datoteka") {
+        MenuRow(Icons.Default.History, t("TabHistory"), t("MoreHistoryDesc")) {
             vm.openMoreSection(MoreSection.HISTORY)
         }
-        MenuRow(Icons.Default.Settings, t("TabSettings"), "10 jezika, podrazumevani formati, plejer (50%)") {
+        MenuRow(Icons.Default.Settings, t("TabSettings"), t("MoreSettingsDesc")) {
             vm.openMoreSection(MoreSection.SETTINGS)
         }
-        MenuRow(Icons.Default.SystemUpdate, t("TabUpdates"), "GitHub Releases i ažuriranje yt-dlp komponente") {
+        MenuRow(Icons.Default.SystemUpdate, t("TabUpdates"), t("MoreUpdatesDesc")) {
             vm.openMoreSection(MoreSection.UPDATES)
         }
-        MenuRow(Icons.Default.NewReleases, t("TabChangelog"), "Istorija izdanja i novosti verzije 4.2") {
+        MenuRow(Icons.Default.NewReleases, t("TabChangelog"), t("MoreChangelogDesc")) {
             vm.openMoreSection(MoreSection.CHANGELOG)
         }
-        MenuRow(Icons.Default.BarChart, t("TabStats"), "Statistika preuzimanja sa GitHub-a") {
+        MenuRow(Icons.Default.BarChart, t("TabStats"), t("MoreStatsDesc")) {
             vm.openMoreSection(MoreSection.STATS)
         }
-        MenuRow(Icons.Default.Info, t("TabHelp"), "Autor Darko Tadić, TalkBack pristupačnost i GPL-3.0 licenca") {
+        MenuRow(Icons.Default.Info, t("TabHelp"), t("MoreAboutDesc")) {
             vm.openMoreSection(MoreSection.ABOUT)
         }
     }
@@ -453,7 +453,7 @@ private fun UpdatesContent(vm: MainViewModel, t: (String) -> String) {
                 },
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text("Preuzmi novi APK (${info.latestVersion})")
+                Text("${t("BtnDownloadNewApk")} (${info.latestVersion})")
             }
         }
 
@@ -531,7 +531,7 @@ private fun StatsContent(vm: MainViewModel, t: (String) -> String) {
     ) {
         Card(modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("Android APK preuzimanja: ${stats.apkDownloads}", fontWeight = FontWeight.Bold)
+                Text("${t("StatsApkLabel")}: ${stats.apkDownloads}", fontWeight = FontWeight.Bold)
                 Text("${t("StatsTotalLabel")}: ${stats.totalDownloads}")
                 Text("${t("StatsLatestLabel")}: ${stats.latestReleaseTag} (${stats.statusNote})", style = MaterialTheme.typography.bodySmall)
             }
@@ -572,8 +572,8 @@ private fun AboutContent(t: (String) -> String, onShowLicenseDialog: () -> Unit)
     ) {
         Card(modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("Dare Media Downloader 4.2 (Android)", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                Text("Verzija: ${BuildConfig.VERSION_NAME} (Android 8.0+ / API 26+)")
+                Text("${t("AppTitle")} (Android)", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Text(t("AboutAndroidPlatform"))
                 Text(t("HelpAuthorInfo"))
                 Text(t("HelpLicenseInfo"))
                 Spacer(Modifier.height(4.dp))
@@ -583,9 +583,9 @@ private fun AboutContent(t: (String) -> String, onShowLicenseDialog: () -> Unit)
 
         Card(modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("TalkBack pristupačnost", fontWeight = FontWeight.Bold)
+                Text(t("AboutTalkBackTitle"), fontWeight = FontWeight.Bold)
                 Text(
-                    "Sve kartice, dugmad, liste rezultata, meni formata (10 audio + 10 video) i ugrađeni plejer potpuno su označeni za Android TalkBack čitač ekrana.",
+                    t("AboutTalkBackBody"),
                     style = MaterialTheme.typography.bodySmall
                 )
             }
