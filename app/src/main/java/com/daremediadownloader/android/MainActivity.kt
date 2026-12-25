@@ -64,12 +64,14 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        requestOptionalPermissions()
         handleIncomingIntent(intent)
 
         setContent {
             DareMediaDownloaderTheme {
-                DareMediaDownloaderRoot(vm = viewModel)
+                DareMediaDownloaderRoot(
+                    vm = viewModel,
+                    onLicenseAccepted = { requestOptionalPermissions() }
+                )
             }
         }
     }
@@ -101,7 +103,10 @@ class MainActivity : ComponentActivity() {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun DareMediaDownloaderRoot(vm: MainViewModel) {
+fun DareMediaDownloaderRoot(
+    vm: MainViewModel,
+    onLicenseAccepted: () -> Unit = {}
+) {
     val selectedTab by vm.selectedTab.collectAsState()
     val strings by vm.localization.strings.collectAsState()
     val settings by vm.settings.collectAsState()
@@ -223,6 +228,7 @@ fun DareMediaDownloaderRoot(vm: MainViewModel) {
             onAccept = {
                 vm.acceptLicense()
                 showLicenseManually = false
+                onLicenseAccepted()
             },
             onDismiss = { showLicenseManually = false }
         )
