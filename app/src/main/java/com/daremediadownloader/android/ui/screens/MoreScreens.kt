@@ -368,6 +368,28 @@ private fun SettingsContent(vm: MainViewModel, t: (String) -> String) {
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
+            Text(t("PlayerStopOnBack"), modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+            Switch(
+                checked = draft.stopPlaybackOnBack,
+                onCheckedChange = { draft = draft.copy(stopPlaybackOnBack = it) }
+            )
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(t("OptResumeIncomplete"), modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+            Switch(
+                checked = draft.resumeIncompleteDownloads,
+                onCheckedChange = { draft = draft.copy(resumeIncompleteDownloads = it) }
+            )
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             Text(t("SettingsSaveHistoryCheck"), modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
             Switch(
                 checked = draft.saveDownloadHistory,

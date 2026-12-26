@@ -24,7 +24,25 @@ enum class SearchScope(val displayLabelKey: String) {
     YOUTUBE_VIDEOS_AND_PLAYLISTS("ScopeYtBoth"),
     YOUTUBE_VIDEOS_ONLY("ScopeYtVideos"),
     YOUTUBE_PLAYLISTS_ONLY("ScopeYtPlaylists"),
+    YOUTUBE_CHANNELS_ONLY("SearchMenuChannels"),
     SOUNDCLOUD("ScopeSoundCloud")
+}
+
+enum class UrlContentType {
+    INVALID,
+    YOUTUBE_VIDEO,
+    YOUTUBE_SHORT,
+    YOUTUBE_CLIP,
+    YOUTUBE_PLAYLIST,
+    YOUTUBE_CHANNEL,
+    GENERIC_MEDIA
+}
+
+enum class OutputNameComposition(val locKey: String) {
+    NO_NUMBERING("NamingNoNumbering"),
+    NO_NUMBERING_SUBFOLDER("NamingNoNumberingSubfolder"),
+    NUMBERED("NamingNumbered"),
+    NUMBERED_SUBFOLDER("NamingNumberedSubfolder")
 }
 
 data class AudioFormatPreset(
@@ -106,25 +124,29 @@ object SupportedFormatOptions {
         get() = contextAudioFormats.filter { it.category == FormatCategory.CONVERTED_FFMPEG }
 
     val audioPresets: List<AudioFormatPreset> = listOf(
+        AudioFormatPreset("mp3-64", "MP3 – 64 kbps (Data Saver)", "mp3", "64K", FormatCategory.NATIVE_AVAILABLE),
         AudioFormatPreset("mp3-128", "MP3 – 128 kbps", "mp3", "128K", FormatCategory.NATIVE_AVAILABLE),
-        AudioFormatPreset("mp3-192", "MP3 – 192 kbps (Preporučeno)", "mp3", "192K", FormatCategory.NATIVE_AVAILABLE),
-        AudioFormatPreset("mp3-320", "MP3 – 320 kbps (Najviši MP3 kvalitet)", "mp3", "320K", FormatCategory.NATIVE_AVAILABLE),
-        AudioFormatPreset("m4a", "M4A – AAC izvorni audio", "m4a", "0", FormatCategory.NATIVE_AVAILABLE),
-        AudioFormatPreset("opus", "OPUS – Visoki kvalitet (izvorni)", "opus", "0", FormatCategory.NATIVE_AVAILABLE),
-        AudioFormatPreset("aac", "AAC – Napredni audio", "aac", "0", FormatCategory.NATIVE_AVAILABLE),
-        AudioFormatPreset("flac", "FLAC – Bez gubitka kvaliteta (FFmpeg)", "flac", "0", FormatCategory.CONVERTED_FFMPEG),
-        AudioFormatPreset("wav", "WAV – Nekomprimovani PCM (FFmpeg)", "wav", "0", FormatCategory.CONVERTED_FFMPEG),
+        AudioFormatPreset("mp3-192", "MP3 – 192 kbps (Recommended)", "mp3", "192K", FormatCategory.NATIVE_AVAILABLE),
+        AudioFormatPreset("mp3-256", "MP3 – 256 kbps", "mp3", "256K", FormatCategory.NATIVE_AVAILABLE),
+        AudioFormatPreset("mp3-320", "MP3 – 320 kbps (Highest MP3)", "mp3", "320K", FormatCategory.NATIVE_AVAILABLE),
+        AudioFormatPreset("m4a", "M4A – AAC", "m4a", "0", FormatCategory.NATIVE_AVAILABLE),
+        AudioFormatPreset("opus", "OPUS", "opus", "0", FormatCategory.NATIVE_AVAILABLE),
+        AudioFormatPreset("aac", "AAC", "aac", "0", FormatCategory.NATIVE_AVAILABLE),
+        AudioFormatPreset("flac", "FLAC – Lossless (FFmpeg)", "flac", "0", FormatCategory.CONVERTED_FFMPEG),
+        AudioFormatPreset("wav", "WAV – PCM (FFmpeg)", "wav", "0", FormatCategory.CONVERTED_FFMPEG),
         AudioFormatPreset("ogg", "OGG – Vorbis (FFmpeg)", "ogg", "0", FormatCategory.CONVERTED_FFMPEG),
-        AudioFormatPreset("wma", "WMA – Windows Media Audio (FFmpeg)", "wma", "192K", FormatCategory.CONVERTED_FFMPEG),
-        AudioFormatPreset("aiff", "AIFF – Studijski PCM (FFmpeg)", "aiff", "0", FormatCategory.CONVERTED_FFMPEG),
-        AudioFormatPreset("ac3", "AC3 – Dolby Digital (FFmpeg)", "ac3", "192K", FormatCategory.CONVERTED_FFMPEG)
+        AudioFormatPreset("wma", "WMA (FFmpeg)", "wma", "192K", FormatCategory.CONVERTED_FFMPEG),
+        AudioFormatPreset("aiff", "AIFF (FFmpeg)", "aiff", "0", FormatCategory.CONVERTED_FFMPEG),
+        AudioFormatPreset("ac3", "AC3 (FFmpeg)", "ac3", "192K", FormatCategory.CONVERTED_FFMPEG)
     )
 
     val audioFormatNames: List<String> = listOf(
         "MP3", "M4A", "OPUS", "AAC", "FLAC", "WAV", "OGG", "WMA", "AIFF", "AC3"
     )
 
-    val audioBitrates: List<String> = listOf("128", "192", "320")
+    val audioBitrates: List<String> = listOf("64", "128", "192", "256", "320")
+    val searchLimits: List<Int> = listOf(10, 25, 50, 75, 100, 250, 500)
+    val seekStepsSeconds: List<Int> = listOf(1, 5, 10, 15, 30, 60, 300, 600, 900)
 
     /** 10 functional video formats: 4 native/remux + 6 FFmpeg-converted (matching Windows 4.2). */
     val videoFormats: List<VideoFormatOption> = listOf(
@@ -184,6 +206,7 @@ data class MediaSearchResult(
     val durationDisplay: String = "-",
     val contentType: String = "Video / Audio",
     val isPlaylist: Boolean = false,
+    val isChannel: Boolean = false,
     val playlistItemCount: Int? = null,
     val thumbnailUrl: String = "",
     val source: String = "YouTube",
@@ -199,6 +222,8 @@ data class DownloadItem(
     val format: String,
     val quality: String,
     val isPlaylist: Boolean = false,
+    val isChannel: Boolean = false,
+    val outputNameComposition: OutputNameComposition = OutputNameComposition.NO_NUMBERING,
     val status: DownloadStatus = DownloadStatus.QUEUED,
     val progressPercent: Double = 0.0,
     val speed: String = "-",
@@ -218,6 +243,9 @@ data class FavoriteItem(
     val url: String,
     val thumbnailUrl: String = "",
     val isPlaylist: Boolean = false,
+    val isChannel: Boolean = false,
+    val category: String = "video",
+    val listName: String = "General",
     val addedAtMs: Long = System.currentTimeMillis()
 )
 
@@ -284,13 +312,22 @@ data class AppSettings(
     val defaultAudioQuality: String = "192",
     val defaultVideoFormat: String = "mp4",
     val defaultVideoResolution: String = "1080p",
+    val outputNameComposition: OutputNameComposition = OutputNameComposition.NO_NUMBERING,
     val maxConcurrentDownloads: Int = 2,
+    val searchResultLimit: Int = 25,
+    val resumeIncompleteDownloads: Boolean = true,
     val language: String = "en",
     val autoCheckUpdates: Boolean = true,
     val autoUpdateYtDlp: Boolean = true,
     val saveDownloadHistory: Boolean = true,
     val licenseAccepted: Boolean = false,
-    val playerVolume: Int = DEFAULT_PLAYER_VOLUME
+    val playerVolume: Int = DEFAULT_PLAYER_VOLUME,
+    val playerSpeed: Float = 1.0f,
+    val playerRewindSeconds: Int = 10,
+    val playerForwardSeconds: Int = 10,
+    val playerBestQuality: Boolean = true,
+    val stopPlaybackOnBack: Boolean = false,
+    val soundFeedbackEnabled: Boolean = true
 ) {
     companion object {
         const val DEFAULT_PLAYER_VOLUME = 50

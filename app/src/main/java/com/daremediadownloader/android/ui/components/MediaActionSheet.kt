@@ -4,6 +4,11 @@
 
 package com.daremediadownloader.android.ui.components
 
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.material.icons.filled.OpenInBrowser
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -266,6 +271,44 @@ fun MediaActionSheet(
                     Icon(Icons.Default.ContentCopy, contentDescription = null)
                     Spacer(Modifier.padding(horizontal = 3.dp))
                     Text(t("CtxCopyLink"))
+                }
+            }
+
+            val ctx = LocalContext.current
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedButton(
+                    onClick = {
+                        runCatching {
+                            val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                putExtra(Intent.EXTRA_SUBJECT, item.title)
+                                putExtra(Intent.EXTRA_TEXT, "${item.title}\n${item.url}")
+                            }
+                            ctx.startActivity(Intent.createChooser(shareIntent, t("CtxShare").replace("_", "")))
+                        }
+                        onDismiss()
+                    },
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(Icons.Default.Share, contentDescription = null)
+                    Spacer(Modifier.padding(horizontal = 3.dp))
+                    Text(t("CtxShare").replace("_", ""))
+                }
+                OutlinedButton(
+                    onClick = {
+                        runCatching {
+                            ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(item.url)))
+                        }
+                        onDismiss()
+                    },
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(Icons.Default.OpenInBrowser, contentDescription = null)
+                    Spacer(Modifier.padding(horizontal = 3.dp))
+                    Text(t("CtxOpenOnWeb").replace("_", ""))
                 }
             }
 

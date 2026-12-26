@@ -10,6 +10,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
@@ -120,6 +121,13 @@ fun DareMediaDownloaderRoot(
 
     val t: (String) -> String = remember(strings) {
         { key -> vm.localization.get(key) }
+    }
+
+    // CRITICAL FIX: Handle hardware/gesture Back cleanly so pressing Back from Player (or any tab/sheet)
+    // returns to the previous screen instead of closing the application!
+    val moreSection by vm.moreSection.collectAsState()
+    BackHandler(enabled = actionSheetItem != null || selectedTab != MainTab.HOME || moreSection != com.daremediadownloader.android.ui.MoreSection.MENU) {
+        vm.navigateBack()
     }
 
     LaunchedEffect(statusBanner) {

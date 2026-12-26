@@ -240,6 +240,33 @@ fun PlayerScreen(
             Text(t("PlayerOpenFile"))
         }
 
+        // Playback Speed Control Card (TCA 0.5x – 2.0x)
+        Card(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier.padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Text(
+                    text = "${t("PlayerSpeedLabel")} ${String.format("%.1fx", state.playbackSpeed)}",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Slider(
+                    value = state.playbackSpeed,
+                    onValueChange = { vm.setPlayerSpeed(it) },
+                    valueRange = 0.5f..2.0f,
+                    steps = 14,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedButton(
+                    onClick = { vm.setPlayerSpeed(1.0f) },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("${t("PlayerSpeedLabel")} 1.0x")
+                }
+            }
+        }
+
         OutlinedButton(
             onClick = { vm.setPlayerVolume(50) },
             modifier = Modifier.fillMaxWidth()

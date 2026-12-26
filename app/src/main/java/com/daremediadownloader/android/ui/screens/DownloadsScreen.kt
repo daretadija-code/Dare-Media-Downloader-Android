@@ -128,6 +128,12 @@ private fun QueueContent(vm: MainViewModel, t: (String) -> String) {
             ) {
                 Text(t("BtnClearCompleted"), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
+            OutlinedButton(
+                onClick = { vm.clearFailedDownloads() },
+                modifier = Modifier.weight(1f)
+            ) {
+                Text(t("CtxClearFailed"), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
         }
 
         if (downloads.isEmpty()) {

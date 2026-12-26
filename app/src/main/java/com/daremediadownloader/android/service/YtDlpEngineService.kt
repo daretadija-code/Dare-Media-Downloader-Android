@@ -134,12 +134,16 @@ class YtDlpEngineService(private val context: Context) {
                 return@withContext Result.success(listOfNotNull(inspected))
             }
 
-            val limit = maxResults.coerceIn(5, 50)
+            val limit = maxResults.coerceIn(5, 500)
             val list = when (scope) {
                 SearchScope.YOUTUBE_VIDEOS_ONLY ->
                     executeSearchSpec("ytsearch$limit:$trimmed", forcePlaylist = false)
                 SearchScope.YOUTUBE_PLAYLISTS_ONLY ->
                     executePlaylistSearch(buildYouTubePlaylistSearchUrl(trimmed), limit)
+                SearchScope.YOUTUBE_CHANNELS_ONLY ->
+                    executePlaylistSearch(buildYouTubeChannelSearchUrl(trimmed), limit).map {
+                        it.copy(isChannel = true, isPlaylist = false, contentType = "Channel", durationDisplay = "-")
+                    }
                 SearchScope.SOUNDCLOUD ->
                     executeSearchSpec("scsearch$limit:$trimmed", forcePlaylist = false)
                 SearchScope.YOUTUBE_VIDEOS_AND_PLAYLISTS -> coroutineScope {
@@ -591,6 +595,28 @@ class YtDlpEngineService(private val context: Context) {
                 "soundcloud" in lower -> "SoundCloud"
                 "archive.org" in lower -> "Internet Archive"
                 else -> ieKey.ifBlank { "Web" }
+            }
+        }
+
+        fun buildYouTubeChannelSearchUrl(query: String): String {
+            val encoded = URLEncoder.encode(query.trim(), "UTF-8")
+            return "https://www.youtube.com/results?search_query=$encoded&sp=EgIQAg%253D%253D"
+        }
+
+        fun detectUrlType(input: String?): com.daremediadownloader.android.model.UrlContentType {
+            val url = input?.trim().orEmpty()
+            if (!url.startsWith("http://", true) && !url.startsWith("https://", true)) {
+                return com.daremediadownloader.android.model.UrlContentType.INVALID
+            }
+            val lower = url.lowercase()
+            val isYt = "youtube.com" in lower || "youtu.be" in lower || "music.youtube.com" in lower
+            if (!isYt) return com.daremediadownloader.android.model.UrlContentType.GENERIC_MEDIA
+            return when {
+                "/shorts/" in lower -> com.daremediadownloader.android.model.UrlContentType.YOUTUBE_SHORT
+                "/clip/" in lower -> com.daremediadownloader.android.model.UrlContentType.YOUTUBE_CLIP
+                "/playlist" in lower || ("list=" in lower && "/watch" !in lower) -> com.daremediadownloader.android.model.UrlContentType.YOUTUBE_PLAYLIST
+                "/@" in lower || "/channel/" in lower || "/c/" in lower || "/user/" in lower -> com.daremediadownloader.android.model.UrlContentType.YOUTUBE_CHANNEL
+                else -> com.daremediadownloader.android.model.UrlContentType.YOUTUBE_VIDEO
             }
         }
     }

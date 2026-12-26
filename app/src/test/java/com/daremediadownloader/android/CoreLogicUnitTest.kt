@@ -116,7 +116,22 @@ class CoreLogicUnitTest {
         assertEquals("Play", LocalizationManager.cleanMnemonic("_Play"))
         assertEquals("Download", LocalizationManager.cleanMnemonic("_Download"))
         assertTrue(GitHubService.compareVersions("4.4", "4.3") > 0)
-        assertEquals(0, GitHubService.compareVersions("v4.3", "4.3"))
-        assertTrue(GitHubService.compareVersions("4.2", "4.3") < 0)
+        assertEquals(0, GitHubService.compareVersions("v4.4", "4.4"))
+        assertTrue(GitHubService.compareVersions("4.3", "4.4") < 0)
+    }
+
+    @Test
+    fun tcaUrlDetectionAndPlayerDefaultsWork() {
+        assertEquals(com.daremediadownloader.android.model.UrlContentType.YOUTUBE_VIDEO, YtDlpEngineService.detectUrlType("https://www.youtube.com/watch?v=dQw4w9WgXcQ"))
+        assertEquals(com.daremediadownloader.android.model.UrlContentType.YOUTUBE_SHORT, YtDlpEngineService.detectUrlType("https://www.youtube.com/shorts/abc123"))
+        assertEquals(com.daremediadownloader.android.model.UrlContentType.YOUTUBE_CLIP, YtDlpEngineService.detectUrlType("https://www.youtube.com/clip/Ugkx123"))
+        assertEquals(com.daremediadownloader.android.model.UrlContentType.YOUTUBE_PLAYLIST, YtDlpEngineService.detectUrlType("https://www.youtube.com/playlist?list=PL123"))
+        assertEquals(com.daremediadownloader.android.model.UrlContentType.YOUTUBE_CHANNEL, YtDlpEngineService.detectUrlType("https://www.youtube.com/@SomeChannel"))
+        assertEquals(com.daremediadownloader.android.model.UrlContentType.GENERIC_MEDIA, YtDlpEngineService.detectUrlType("https://vimeo.com/123456"))
+        assertEquals(com.daremediadownloader.android.model.UrlContentType.INVALID, YtDlpEngineService.detectUrlType("hello"))
+
+        val s = AppSettings()
+        assertFalse(s.stopPlaybackOnBack)
+        assertEquals(1.0f, s.playerSpeed, 0.01f)
     }
 }

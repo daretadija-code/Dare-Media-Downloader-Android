@@ -52,6 +52,8 @@ data class PlayerUiState(
     val isLoading: Boolean = false,
     val isMuted: Boolean = false,
     val volumePercent: Int = AppSettings.DEFAULT_PLAYER_VOLUME,
+    val playbackSpeed: Float = 1.0f,
+    val showVideoSurface: Boolean = false,
     val positionMs: Long = 0L,
     val durationMs: Long = 0L,
     val errorMessage: String = ""
@@ -68,6 +70,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _selectedTab = MutableStateFlow(MainTab.HOME)
     val selectedTab: StateFlow<MainTab> = _selectedTab.asStateFlow()
+
+    private val _tabBackStack = MutableStateFlow<List<MainTab>>(emptyList())
+    val canNavigateBack: Boolean
+        get() = _actionSheetItem.value != null ||
+            (_selectedTab.value == MainTab.MORE && _moreSection.value != MoreSection.MENU) ||
+            _tabBackStack.value.isNotEmpty() ||
+            _selectedTab.value != MainTab.HOME
 
     private val _moreSection = MutableStateFlow(MoreSection.MENU)
     val moreSection: StateFlow<MoreSection> = _moreSection.asStateFlow()
@@ -240,11 +249,45 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun selectTab(tab: MainTab) {
+    fun selectTab(tab: MainTab, pushHistory: Boolean = true) {
+        val current = _selectedTab.value
+        if (pushHistory && current != tab) {
+            _tabBackStack.update { stack -> (stack + current).takeLast(12) }
+        }
         _selectedTab.value = tab
         if (tab != MainTab.MORE) {
             _moreSection.value = MoreSection.MENU
         }
+    }
+
+    /**
+     * Handles hardware/gesture Back press cleanly without ever closing the app unexpectedly
+     * when returning from Player or sub-screens.
+     */
+    fun navigateBack(): Boolean {
+        if (_actionSheetItem.value != null) {
+            _actionSheetItem.value = null
+            return true
+        }
+        if (_selectedTab.value == MainTab.MORE && _moreSection.value != MoreSection.MENU) {
+            _moreSection.value = MoreSection.MENU
+            return true
+        }
+        if (_selectedTab.value == MainTab.PLAYER && _settings.value.stopPlaybackOnBack) {
+            stopPlayback()
+        }
+        val stack = _tabBackStack.value
+        if (stack.isNotEmpty()) {
+            val prev = stack.last()
+            _tabBackStack.value = stack.dropLast(1)
+            _selectedTab.value = prev
+            return true
+        }
+        if (_selectedTab.value != MainTab.HOME) {
+            _selectedTab.value = MainTab.HOME
+            return true
+        }
+        return false
     }
 
     fun openMoreSection(section: MoreSection) {
@@ -397,8 +440,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             isPlaylist = isPlaylist,
             status = DownloadStatus.QUEUED
         )
-        _downloads.update { listOf(item) + it }
-        showStatus("Dodato u preuzimanja: ${item.title} (${item.format.uppercase()})")
+        // Append at end so TalkBack focus on existing items NEVER shifts or jumps to top!
+        _downloads.update { it + item }
+        showStatus("${localization.get("StatusDownloadStarted")}: ${item.title} (${item.format.uppercase()})")
         startDownloadJob(item)
     }
 
@@ -407,7 +451,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             downloadSemaphore.withPermit {
                 DownloadForegroundService.startOrUpdate(
                     app,
-                    "Dare Media Downloader 4.2",
+                    "Dare Media Downloader 4.4",
                     "${item.title} (${item.format.uppercase()})",
                     0
                 )
@@ -415,13 +459,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     updateDownloadInList(updated)
                     if (updated.status == DownloadStatus.DOWNLOADING || updated.status == DownloadStatus.CONVERTING) {
                         val label = if (updated.status == DownloadStatus.CONVERTING) {
-                            "Konvertovanje (${updated.format.uppercase()}): ${updated.title}"
+                            "Converting (${updated.format.uppercase()}): ${updated.title}"
                         } else {
                             "${updated.progressPercent.toInt()}% • ${updated.title}"
                         }
                         DownloadForegroundService.startOrUpdate(
                             app,
-                            "Dare Media Downloader 4.2",
+                            "Dare Media Downloader 4.4",
                             label,
                             updated.progressPercent.toInt().coerceIn(0, 100)
                         )
@@ -488,10 +532,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    // --- Built-in Media3 Player (Default 50% volume, persisted) ---
+    fun clearFailedDownloads() {
+        _downloads.update { list ->
+            list.filterNot { it.status == DownloadStatus.FAILED }
+        }
+    }
+
+    // --- Built-in Media3 Player (Default 50% volume, persisted, speed & back-safe) ---
 
     fun playMediaItem(title: String, urlOrPath: String, audioOnly: Boolean = false) {
-        _selectedTab.value = MainTab.PLAYER
+        // Push current tab onto backstack so pressing Back returns cleanly instead of closing the app!
+        selectTab(MainTab.PLAYER, pushHistory = true)
         _playerState.update {
             it.copy(title = title, source = urlOrPath, isLoading = true, errorMessage = "")
         }
@@ -567,6 +618,29 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val nowMuted = !_playerState.value.isMuted
         exoPlayer.volume = if (nowMuted) 0f else (_playerState.value.volumePercent / 100f)
         _playerState.update { it.copy(isMuted = nowMuted) }
+    }
+
+    fun setPlayerSpeed(speed: Float) {
+        val clamped = (Math.round(speed.coerceIn(0.5f, 2.0f) * 10f) / 10f)
+        exoPlayer.setPlaybackSpeed(clamped)
+        _playerState.update { it.copy(playbackSpeed = clamped) }
+        viewModelScope.launch { settingsRepo.setPlayerSpeed(clamped) }
+    }
+
+    fun toggleVideoSurface() {
+        _playerState.update { it.copy(showVideoSurface = !it.showVideoSurface) }
+    }
+
+    fun exportDatabaseBackupJson(): String = db.exportBackupJson()
+
+    fun importDatabaseBackupJson(json: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val count = runCatching { db.importBackupJson(json) }.getOrDefault(0)
+            _favorites.value = db.getFavorites()
+            withContext(Dispatchers.Main) {
+                showStatus(localization.get("StatusBackupRestored").replace("{0}", count.toString()).replace("{1}", "0"))
+            }
+        }
     }
 
     // --- Favorites ---

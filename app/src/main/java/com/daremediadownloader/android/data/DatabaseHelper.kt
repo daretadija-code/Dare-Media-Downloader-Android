@@ -57,6 +57,60 @@ class DatabaseHelper(context: Context) : SQLiteOpenHelper(context, DB_NAME, null
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         onCreate(db)
+        if (oldVersion < 2) {
+            runCatching { db.execSQL("ALTER TABLE favorites ADD COLUMN is_channel INTEGER NOT NULL DEFAULT 0") }
+            runCatching { db.execSQL("ALTER TABLE favorites ADD COLUMN category TEXT NOT NULL DEFAULT 'video'") }
+            runCatching { db.execSQL("ALTER TABLE favorites ADD COLUMN list_name TEXT NOT NULL DEFAULT 'General'") }
+        }
+    }
+
+    fun exportBackupJson(): String {
+        val root = org.json.JSONObject()
+        root.put("schemaVersion", 1)
+        val favArr = org.json.JSONArray()
+        getFavorites().forEach { f ->
+            favArr.put(org.json.JSONObject().apply {
+                put("title", f.title)
+                put("author", f.author)
+                put("durationDisplay", f.durationDisplay)
+                put("source", f.source)
+                put("url", f.url)
+                put("thumbnailUrl", f.thumbnailUrl)
+                put("isPlaylist", f.isPlaylist)
+                put("isChannel", f.isChannel)
+                put("category", f.category)
+                put("listName", f.listName)
+            })
+        }
+        root.put("favorites", favArr)
+        return root.toString(2)
+    }
+
+    fun importBackupJson(json: String): Int {
+        val root = org.json.JSONObject(json)
+        val arr = root.optJSONArray("favorites") ?: return 0
+        var count = 0
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            val url = o.optString("url", "")
+            if (url.isBlank()) continue
+            upsertFavorite(
+                FavoriteItem(
+                    title = o.optString("title", url),
+                    author = o.optString("author", ""),
+                    durationDisplay = o.optString("durationDisplay", "-"),
+                    source = o.optString("source", "YouTube"),
+                    url = url,
+                    thumbnailUrl = o.optString("thumbnailUrl", ""),
+                    isPlaylist = o.optBoolean("isPlaylist", false),
+                    isChannel = o.optBoolean("isChannel", false),
+                    category = o.optString("category", "video"),
+                    listName = o.optString("listName", "General")
+                )
+            )
+            count++
+        }
+        return count
     }
 
     // --- Favorites ---
@@ -206,7 +260,7 @@ class DatabaseHelper(context: Context) : SQLiteOpenHelper(context, DB_NAME, null
 
     companion object {
         private const val DB_NAME = "dare_media_downloader.db"
-        private const val DB_VERSION = 1
+        private const val DB_VERSION = 2
         const val KEY_STATS_CACHE = "github_stats_json"
         const val KEY_CHANGELOG_CACHE = "github_changelog_json"
     }
