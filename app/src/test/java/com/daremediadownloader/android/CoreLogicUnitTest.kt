@@ -115,9 +115,9 @@ class CoreLogicUnitTest {
     fun mnemonicCleaningAndVersionComparisonWork() {
         assertEquals("Play", LocalizationManager.cleanMnemonic("_Play"))
         assertEquals("Download", LocalizationManager.cleanMnemonic("_Download"))
-        assertTrue(GitHubService.compareVersions("4.4", "4.3") > 0)
-        assertEquals(0, GitHubService.compareVersions("v4.4", "4.4"))
-        assertTrue(GitHubService.compareVersions("4.3", "4.4") < 0)
+        assertTrue(GitHubService.compareVersions("4.5", "4.4") > 0)
+        assertEquals(0, GitHubService.compareVersions("v4.5", "4.5"))
+        assertTrue(GitHubService.compareVersions("4.4", "4.5") < 0)
     }
 
     @Test

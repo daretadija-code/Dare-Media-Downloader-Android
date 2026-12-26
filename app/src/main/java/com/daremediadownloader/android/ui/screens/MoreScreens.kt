@@ -24,6 +24,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.BarChart
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.History
@@ -46,21 +47,26 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.Switch
+import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.daremediadownloader.android.BuildConfig
@@ -294,152 +300,219 @@ private fun HistoryContent(vm: MainViewModel, t: (String) -> String) {
 private fun SettingsContent(vm: MainViewModel, t: (String) -> String) {
     val current by vm.settings.collectAsState()
     var draft by remember(current) { mutableStateOf(current) }
+    var selectedSettingsTab by remember { mutableIntStateOf(0) }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        Text(t("SettingsLanguageLabel"), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            SupportedFormatOptions.supportedLanguages.forEach { lang ->
-                FilterChip(
-                    selected = draft.language.equals(lang.code, true),
-                    onClick = {
-                        draft = draft.copy(language = lang.code)
-                        vm.saveSettings(draft)
-                    },
-                    label = { Text(lang.nativeName) }
+    val tabTitles = listOf(
+        t("OptCatGeneral"),
+        t("OptCatDownloads"),
+        t("OptCatPlayer"),
+        t("TabUpdates"),
+        t("TabChangelog")
+    )
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        ScrollableTabRow(selectedTabIndex = selectedSettingsTab, edgePadding = 8.dp) {
+            tabTitles.forEachIndexed { idx, label ->
+                Tab(
+                    selected = selectedSettingsTab == idx,
+                    onClick = { selectedSettingsTab = idx },
+                    text = { Text(label) }
                 )
             }
         }
 
-        HorizontalDivider()
-        Text(t("SettingsAudioFmtLabel"), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            SupportedFormatOptions.audioFormatNames.forEach { fmt ->
-                FilterChip(
-                    selected = draft.defaultAudioFormat.equals(fmt, true),
-                    onClick = { draft = draft.copy(defaultAudioFormat = fmt) },
-                    label = { Text(fmt) }
-                )
+        when (selectedSettingsTab) {
+            0 -> {
+                // TAB 1: GENERAL (Language, History, Save/Reset)
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Text(t("SettingsLanguageLabel"), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        SupportedFormatOptions.supportedLanguages.forEach { lang ->
+                            FilterChip(
+                                selected = draft.language.equals(lang.code, true),
+                                onClick = {
+                                    draft = draft.copy(language = lang.code)
+                                    vm.saveSettings(draft)
+                                },
+                                label = { Text(lang.nativeName) }
+                            )
+                        }
+                    }
+
+                    HorizontalDivider()
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(t("SettingsSaveHistoryCheck"), modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                        Switch(
+                            checked = draft.saveDownloadHistory,
+                            onCheckedChange = { draft = draft.copy(saveDownloadHistory = it) }
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(t("SettingsAutoUpdateCheck"), modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                        Switch(
+                            checked = draft.autoCheckUpdates,
+                            onCheckedChange = { draft = draft.copy(autoCheckUpdates = it) }
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(t("SettingsAutoUpdateYtCheck"), modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                        Switch(
+                            checked = draft.autoUpdateYtDlp,
+                            onCheckedChange = { draft = draft.copy(autoUpdateYtDlp = it) }
+                        )
+                    }
+
+                    Button(onClick = { vm.saveSettings(draft) }, modifier = Modifier.fillMaxWidth()) {
+                        Text(t("BtnSaveSettings"))
+                    }
+                    OutlinedButton(onClick = { vm.resetSettings() }, modifier = Modifier.fillMaxWidth()) {
+                        Text(t("BtnResetSettings"))
+                    }
+                }
             }
-        }
 
-        Text(t("SettingsAudioQualityLabel"), style = MaterialTheme.typography.labelMedium)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            SupportedFormatOptions.audioBitrates.forEach { br ->
-                FilterChip(
-                    selected = draft.defaultAudioQuality == br,
-                    onClick = { draft = draft.copy(defaultAudioQuality = br) },
-                    label = { Text("$br kbps") }
-                )
+            1 -> {
+                // TAB 2: DOWNLOADS (Audio/Video defaults, Output Naming, Resume Incomplete)
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Text(t("SettingsAudioFmtLabel"), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        SupportedFormatOptions.audioFormatNames.forEach { fmt ->
+                            FilterChip(
+                                selected = draft.defaultAudioFormat.equals(fmt, true),
+                                onClick = { draft = draft.copy(defaultAudioFormat = fmt) },
+                                label = { Text(fmt) }
+                            )
+                        }
+                    }
+
+                    Text(t("SettingsAudioQualityLabel"), style = MaterialTheme.typography.labelMedium)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        SupportedFormatOptions.audioBitrates.forEach { br ->
+                            FilterChip(
+                                selected = draft.defaultAudioQuality == br,
+                                onClick = { draft = draft.copy(defaultAudioQuality = br) },
+                                label = { Text("$br kbps") }
+                            )
+                        }
+                    }
+
+                    HorizontalDivider()
+                    Text(t("SettingsVideoFmtLabel"), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        SupportedFormatOptions.videoFormats.forEach { fmt ->
+                            FilterChip(
+                                selected = draft.defaultVideoFormat.equals(fmt.id, true),
+                                onClick = { draft = draft.copy(defaultVideoFormat = fmt.id) },
+                                label = { Text(fmt.id.uppercase()) }
+                            )
+                        }
+                    }
+
+                    Text(t("SettingsVideoResLabel"), style = MaterialTheme.typography.labelMedium)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        SupportedFormatOptions.videoResolutions.forEach { r ->
+                            FilterChip(
+                                selected = draft.defaultVideoResolution.equals(r.id, true),
+                                onClick = { draft = draft.copy(defaultVideoResolution = r.id) },
+                                label = { Text(r.id) }
+                            )
+                        }
+                    }
+
+                    HorizontalDivider()
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(t("OptResumeIncomplete"), modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                        Switch(
+                            checked = draft.resumeIncompleteDownloads,
+                            onCheckedChange = { draft = draft.copy(resumeIncompleteDownloads = it) }
+                        )
+                    }
+
+                    Button(onClick = { vm.saveSettings(draft) }, modifier = Modifier.fillMaxWidth()) {
+                        Text(t("BtnSaveSettings"))
+                    }
+                }
             }
-        }
 
-        HorizontalDivider()
-        Text(t("SettingsVideoFmtLabel"), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            SupportedFormatOptions.videoFormats.forEach { fmt ->
-                FilterChip(
-                    selected = draft.defaultVideoFormat.equals(fmt.id, true),
-                    onClick = { draft = draft.copy(defaultVideoFormat = fmt.id) },
-                    label = { Text(fmt.id.uppercase()) }
-                )
+            2 -> {
+                // TAB 3: PLAYER (Stop Playback on Back, Volume/Speed defaults)
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(t("PlayerStopOnBack"), modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                        Switch(
+                            checked = draft.stopPlaybackOnBack,
+                            onCheckedChange = { draft = draft.copy(stopPlaybackOnBack = it) }
+                        )
+                    }
+                    OutlinedButton(onClick = { vm.setPlayerVolume(50) }, modifier = Modifier.fillMaxWidth()) {
+                        Text(t("PlayerResetVolume50"))
+                    }
+                    OutlinedButton(onClick = { vm.setPlayerSpeed(1.0f) }, modifier = Modifier.fillMaxWidth()) {
+                        Text("${t("PlayerSpeedLabel")} 1.0x")
+                    }
+                    Button(onClick = { vm.saveSettings(draft) }, modifier = Modifier.fillMaxWidth()) {
+                        Text(t("BtnSaveSettings"))
+                    }
+                }
             }
-        }
 
-        Text(t("SettingsVideoResLabel"), style = MaterialTheme.typography.labelMedium)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            SupportedFormatOptions.videoResolutions.forEach { r ->
-                FilterChip(
-                    selected = draft.defaultVideoResolution.equals(r.id, true),
-                    onClick = { draft = draft.copy(defaultVideoResolution = r.id) },
-                    label = { Text(r.id) }
-                )
-            }
-        }
-
-        HorizontalDivider()
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(t("PlayerStopOnBack"), modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
-            Switch(
-                checked = draft.stopPlaybackOnBack,
-                onCheckedChange = { draft = draft.copy(stopPlaybackOnBack = it) }
-            )
-        }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(t("OptResumeIncomplete"), modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
-            Switch(
-                checked = draft.resumeIncompleteDownloads,
-                onCheckedChange = { draft = draft.copy(resumeIncompleteDownloads = it) }
-            )
-        }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(t("SettingsSaveHistoryCheck"), modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
-            Switch(
-                checked = draft.saveDownloadHistory,
-                onCheckedChange = { draft = draft.copy(saveDownloadHistory = it) }
-            )
-        }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(t("SettingsAutoUpdateCheck"), modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
-            Switch(
-                checked = draft.autoCheckUpdates,
-                onCheckedChange = { draft = draft.copy(autoCheckUpdates = it) }
-            )
-        }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(t("SettingsAutoUpdateYtCheck"), modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
-            Switch(
-                checked = draft.autoUpdateYtDlp,
-                onCheckedChange = { draft = draft.copy(autoUpdateYtDlp = it) }
-            )
-        }
-
-        Button(
-            onClick = { vm.saveSettings(draft) },
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Text(t("BtnSaveSettings"))
-        }
-        OutlinedButton(
-            onClick = { vm.resetSettings() },
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Text(t("BtnResetSettings"))
+            3 -> UpdatesContent(vm, t, onJumpToWhatsNew = { selectedSettingsTab = 4 })
+            4 -> ChangelogContent(vm, t)
         }
     }
 }
 
 @Composable
-private fun UpdatesContent(vm: MainViewModel, t: (String) -> String) {
+private fun UpdatesContent(
+    vm: MainViewModel,
+    t: (String) -> String,
+    onJumpToWhatsNew: (() -> Unit)? = null
+) {
     val info by vm.updateInfo.collectAsState()
     val checking by vm.isCheckingUpdate.collectAsState()
     val ytDlpVer by vm.ytDlpVersion.collectAsState()
     val ctx = LocalContext.current
+    val clipboard = LocalClipboardManager.current
+    val windowsLatestUrl = "https://github.com/daretadija-code/Dare-Media-Downloader/releases/latest"
+    val androidLatestUrl = "https://github.com/daretadija-code/Dare-Media-Downloader-Android/releases/latest"
 
     Column(
         modifier = Modifier
@@ -486,13 +559,45 @@ private fun UpdatesContent(vm: MainViewModel, t: (String) -> String) {
             Text(t("BtnUpdateYtDlp"))
         }
 
-        OutlinedButton(
-            onClick = {
-                ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(GitHubService.REPO_HTML_URL)))
-            },
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Text(t("StatsOpenRepoBtn"))
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(
+                onClick = {
+                    val diag = "Dare Media Downloader ${BuildConfig.VERSION_NAME} (Android)\nyt-dlp: $ytDlpVer\nLatest: ${info.latestVersion}"
+                    clipboard.setText(AnnotatedString(diag))
+                    vm.showStatus(t("StatusInfoCopied"))
+                },
+                modifier = Modifier.weight(1f)
+            ) {
+                Text(t("BtnCopyVersionInfo"))
+            }
+            OutlinedButton(
+                onClick = {
+                    if (onJumpToWhatsNew != null) onJumpToWhatsNew()
+                    else vm.openMoreSection(MoreSection.CHANGELOG)
+                },
+                modifier = Modifier.weight(1f)
+            ) {
+                Text(t("TabChangelog"))
+            }
+        }
+
+        // Direct Official Download Links for BOTH Windows & Android (Dare World Radio pattern)
+        Card(modifier = Modifier.fillMaxWidth()) {
+            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(t("UpdateDirectLinksHeading"), fontWeight = FontWeight.Bold)
+                FilledTonalButton(
+                    onClick = { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(androidLatestUrl))) },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(t("UpdateBtnDirectAndroid"))
+                }
+                OutlinedButton(
+                    onClick = { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(windowsLatestUrl))) },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(t("UpdateBtnDirectWindows"))
+                }
+            }
         }
 
         if (info.releaseNotes.isNotBlank()) {
@@ -506,6 +611,7 @@ private fun UpdatesContent(vm: MainViewModel, t: (String) -> String) {
 private fun ChangelogContent(vm: MainViewModel, t: (String) -> String) {
     val entries by vm.changelog.collectAsState()
     val note by vm.changelogNote.collectAsState()
+    val clipboard = LocalClipboardManager.current
 
     Column(
         modifier = Modifier
@@ -518,16 +624,57 @@ private fun ChangelogContent(vm: MainViewModel, t: (String) -> String) {
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(note, style = MaterialTheme.typography.labelMedium)
+            Text(note, style = MaterialTheme.typography.labelMedium, modifier = Modifier.weight(1f))
             OutlinedButton(onClick = { vm.loadChangelog() }) {
                 Text(t("BtnRefreshChangelog"))
             }
         }
+
+        // Dare World Radio–style Copy Complete Text buttons
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(
+                onClick = {
+                    val fullText = buildString {
+                        appendLine("Dare Media Downloader — What's New")
+                        appendLine("====================================")
+                        entries.forEach { e ->
+                            appendLine()
+                            appendLine("${e.title} (${e.tagName})")
+                            if (e.publishedAt.isNotBlank()) appendLine(e.publishedAt)
+                            appendLine(e.body)
+                            appendLine("------------------------------------")
+                        }
+                    }.trim()
+                    if (fullText.isNotBlank()) {
+                        clipboard.setText(AnnotatedString(fullText))
+                        vm.showStatus(t("WhatsNewCopiedAll"))
+                    }
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(Icons.Default.ContentCopy, contentDescription = null)
+                Spacer(Modifier.padding(horizontal = 4.dp))
+                Text(t("WhatsNewBtnCopyAll"))
+            }
+        }
+
         LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             items(entries, key = { it.tagName + it.version }) { e ->
                 Card(modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(e.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(e.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                            IconButton(onClick = {
+                                clipboard.setText(AnnotatedString("${e.title} (${e.tagName})\n\n${e.body}"))
+                                vm.showStatus(t("WhatsNewCopiedCurrent"))
+                            }) {
+                                Icon(Icons.Default.ContentCopy, contentDescription = t("WhatsNewBtnCopyCurrent"))
+                            }
+                        }
                         if (e.publishedAt.isNotBlank()) {
                             Text(e.publishedAt, style = MaterialTheme.typography.labelSmall)
                         }

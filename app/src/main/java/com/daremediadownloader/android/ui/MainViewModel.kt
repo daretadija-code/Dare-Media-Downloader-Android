@@ -451,7 +451,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             downloadSemaphore.withPermit {
                 DownloadForegroundService.startOrUpdate(
                     app,
-                    "Dare Media Downloader 4.4",
+                    "Dare Media Downloader 4.5",
                     "${item.title} (${item.format.uppercase()})",
                     0
                 )
@@ -465,7 +465,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         }
                         DownloadForegroundService.startOrUpdate(
                             app,
-                            "Dare Media Downloader 4.4",
+                            "Dare Media Downloader 4.5",
                             label,
                             updated.progressPercent.toInt().coerceIn(0, 100)
                         )
