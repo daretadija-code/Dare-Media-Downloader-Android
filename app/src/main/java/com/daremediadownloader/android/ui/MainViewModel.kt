@@ -342,7 +342,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun updateSearchQuery(q: String) { _searchQuery.value = q }
     fun updateSearchScope(scope: SearchScope) { _searchScope.value = scope }
-    fun updateSearchLimit(limit: Int) { _searchLimit.value = limit.coerceIn(5, 50) }
+    fun updateSearchLimit(limit: Int) { _searchLimit.value = limit.coerceIn(10, 500) }
 
     fun performSearch(queryOverride: String? = null) {
         val q = (queryOverride ?: _searchQuery.value).trim()
@@ -451,7 +451,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             downloadSemaphore.withPermit {
                 DownloadForegroundService.startOrUpdate(
                     app,
-                    "Dare Media Downloader 4.5",
+                    "Dare Media Downloader 4.6",
                     "${item.title} (${item.format.uppercase()})",
                     0
                 )
@@ -465,7 +465,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         }
                         DownloadForegroundService.startOrUpdate(
                             app,
-                            "Dare Media Downloader 4.5",
+                            "Dare Media Downloader 4.6",
                             label,
                             updated.progressPercent.toInt().coerceIn(0, 100)
                         )

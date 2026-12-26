@@ -93,30 +93,44 @@ class YtDlpEngineService(private val context: Context) {
     suspend fun resolvePlayableStreamUrl(mediaUrl: String, audioOnly: Boolean = false): Result<String> =
         withContext(Dispatchers.IO) {
             if (!ensureInitialized()) return@withContext Result.failure(IllegalStateException(initError))
-            try {
-                val formatExpr = if (audioOnly) {
-                    "bestaudio[ext=m4a]/bestaudio[ext=mp3]/bestaudio/best"
-                } else {
-                    "best[ext=mp4][vcodec!=none][acodec!=none]/best[vcodec!=none][acodec!=none]/bestaudio[ext=m4a]/best"
-                }
-                val req = YoutubeDLRequest(mediaUrl.trim()).apply {
-                    addOption("-f", formatExpr)
-                    addOption("-g")
-                    addOption("--no-playlist")
-                    addOption("--no-warnings")
-                }
-                val resp = YoutubeDL.getInstance().execute(req)
-                val firstUrl = resp.out.lineSequence()
-                    .map { it.trim() }
-                    .firstOrNull { it.startsWith("http://", true) || it.startsWith("https://", true) }
-                if (!firstUrl.isNullOrBlank()) {
-                    Result.success(firstUrl)
-                } else {
-                    Result.failure(RuntimeException(resp.err.ifBlank { "No playable stream URL returned." }))
-                }
-            } catch (e: Exception) {
-                Result.failure(e)
+            val trimmed = mediaUrl.trim()
+            val isYt = "youtube.com" in trimmed.lowercase() || "youtu.be" in trimmed.lowercase()
+            val formatExpr = if (audioOnly) {
+                "bestaudio[ext=m4a]/bestaudio[ext=mp3]/bestaudio/best"
+            } else {
+                "best[ext=mp4][vcodec!=none][acodec!=none]/best[vcodec!=none][acodec!=none]/bestaudio[ext=m4a]/best"
             }
+
+            val attempts = buildList<String?> {
+                if (isYt) add("youtube:player_client=android_vr,tv,web_embedded")
+                add(null)
+            }
+
+            var lastErr = "No playable stream URL returned."
+            for (extractorArgs in attempts) {
+                try {
+                    val req = YoutubeDLRequest(trimmed).apply {
+                        addOption("-f", formatExpr)
+                        addOption("-g")
+                        addOption("--no-playlist")
+                        addOption("--no-warnings")
+                        if (!extractorArgs.isNullOrBlank()) {
+                            addOption("--extractor-args", extractorArgs)
+                        }
+                    }
+                    val resp = YoutubeDL.getInstance().execute(req)
+                    val firstUrl = resp.out.lineSequence()
+                        .map { it.trim() }
+                        .firstOrNull { it.startsWith("http://", true) || it.startsWith("https://", true) }
+                    if (!firstUrl.isNullOrBlank()) {
+                        return@withContext Result.success(firstUrl)
+                    }
+                    if (resp.err.isNotBlank()) lastErr = resp.err
+                } catch (e: Exception) {
+                    lastErr = e.message ?: lastErr
+                }
+            }
+            Result.failure(RuntimeException(lastErr))
         }
 
     suspend fun search(
