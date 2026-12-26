@@ -33,7 +33,7 @@ class AppLaunchInstrumentedTest {
 
     @Test
     fun appLaunchesInEnglishByDefaultAcceptsLicenseAndNavigatesMainTabs() {
-        assertEquals("4.3", BuildConfig.VERSION_NAME)
+        assertEquals("4.4", BuildConfig.VERSION_NAME)
 
         composeRule.waitForIdle()
         // Accept first-run GPL-3.0-only license dialog if displayed
@@ -43,8 +43,8 @@ class AppLaunchInstrumentedTest {
             composeRule.waitForIdle()
         }
 
-        // Clean install MUST default to English (v4.3)
-        composeRule.onNodeWithText("Dare Media Downloader 4.3").assertIsDisplayed()
+        // Clean install MUST default to English (v4.4)
+        composeRule.onNodeWithText("Dare Media Downloader 4.4").assertIsDisplayed()
         composeRule.onNodeWithText("Search").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithText("Downloads").performClick()
