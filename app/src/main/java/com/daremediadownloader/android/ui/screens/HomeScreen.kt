@@ -22,12 +22,14 @@ import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.PlaylistPlay
+import androidx.compose.material.icons.filled.Preview
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.VideoFile
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -39,17 +41,21 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.daremediadownloader.android.model.DownloadStatus
 import com.daremediadownloader.android.model.MediaDownloadKind
+import com.daremediadownloader.android.service.DownloadEngineType
+import com.daremediadownloader.android.service.MediaSourceDetector
 import com.daremediadownloader.android.ui.DownloadsSubTab
 import com.daremediadownloader.android.ui.MainTab
 import com.daremediadownloader.android.ui.MainViewModel
@@ -67,9 +73,16 @@ fun HomeScreen(
     val ytDlpVersion by vm.ytDlpVersion.collectAsState()
     val engineReady by vm.engineReady.collectAsState()
     val ffmpegReady by vm.ffmpegReady.collectAsState()
+    val contentPreview by vm.contentPreview.collectAsState()
+    val isInspecting by vm.isInspectingPreview.collectAsState()
 
     val clipboard = LocalClipboardManager.current
     var quickInput by rememberSaveable { mutableStateOf("") }
+    val detectedSource = remember(quickInput) { MediaSourceDetector.detect(quickInput) }
+    val isValidUrl = detectedSource.engine != DownloadEngineType.INVALID
+    val matchingPreview = contentPreview?.takeIf {
+        it.source.normalizedUrl.equals(detectedSource.normalizedUrl, ignoreCase = true)
+    }
 
     val activeCount = downloads.count {
         it.status == DownloadStatus.DOWNLOADING ||
@@ -142,8 +155,107 @@ fun HomeScreen(
                         }
                     }
                 )
+
+                // Automatic URL Source & Engine Recognition Badge
+                if (isValidUrl) {
+                    Card(
+                        colors = CardDefaults.cardColors(
+                            containerColor = if (detectedSource.isSupported)
+                                MaterialTheme.colorScheme.secondaryContainer
+                            else
+                                MaterialTheme.colorScheme.errorContainer
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .semantics { contentDescription = "${t("PreviewDetectedSourceLabel")}: ${detectedSource.summaryBanner}" }
+                    ) {
+                        Text(
+                            text = detectedSource.summaryBanner,
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (detectedSource.isSupported)
+                                MaterialTheme.colorScheme.onSecondaryContainer
+                            else
+                                MaterialTheme.colorScheme.onErrorContainer,
+                            modifier = Modifier.padding(10.dp)
+                        )
+                    }
+                }
+
+                if (isValidUrl && detectedSource.isSupported) {
+                    OutlinedButton(
+                        onClick = { vm.inspectDirectUrl(quickInput) },
+                        enabled = !isInspecting,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Default.Preview, contentDescription = null)
+                        Spacer(Modifier.padding(horizontal = 4.dp))
+                        Text(t("BtnPreviewContent"))
+                    }
+                }
+
+                if (isInspecting) {
+                    CircularProgressIndicator(modifier = Modifier.align(Alignment.CenterHorizontally))
+                }
+
+                matchingPreview?.let { preview ->
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .semantics { contentDescription = preview.accessibleSummary }
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = t("PreviewPanelHeading"),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "${preview.title} [${preview.source.platformName}]",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold
+                            )
+                            val meta = listOfNotNull(
+                                preview.author.takeIf { it.isNotBlank() },
+                                if (preview.isCollection && preview.itemCount > 0) "${preview.itemCount} items"
+                                else preview.durationDisplay.takeIf { it != "-" },
+                                preview.fileSizeDisplay.takeIf { it != "-" },
+                                preview.formatSummary.takeIf { it.isNotBlank() },
+                                preview.source.engineDisplayName.takeIf { it.isNotBlank() }
+                            ).joinToString(" • ")
+                            if (meta.isNotBlank()) {
+                                Text(meta, style = MaterialTheme.typography.bodySmall)
+                            }
+                            if (preview.warningMessage.isNotBlank()) {
+                                Text(
+                                    text = preview.warningMessage,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.error
+                                )
+                            }
+                            if (preview.items.isNotEmpty()) {
+                                OutlinedButton(
+                                    onClick = {
+                                        vm.selectTab(MainTab.DOWNLOADS)
+                                        vm.selectDownloadsSubTab(DownloadsSubTab.DIRECT_URL)
+                                    },
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text("${t("BtnPreviewChooseItems")} (${preview.items.size})")
+                                }
+                            }
+                        }
+                    }
+                }
+
                 Button(
                     onClick = { if (quickInput.isNotBlank()) vm.performSearch(quickInput) },
+                    enabled = quickInput.isNotBlank() && (!isValidUrl || detectedSource.isSupported),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Icon(Icons.Default.Search, contentDescription = null)
@@ -156,19 +268,20 @@ fun HomeScreen(
                 ) {
                     FilledTonalButton(
                         onClick = {
-                            if (quickInput.startsWith("http://", true) || quickInput.startsWith("https://", true)) {
+                            if (isValidUrl && detectedSource.isSupported) {
                                 vm.enqueueDownload(
-                                    title = quickInput,
+                                    title = matchingPreview?.title?.ifBlank { quickInput } ?: quickInput,
                                     url = quickInput,
                                     kind = MediaDownloadKind.AUDIO,
                                     format = settings.defaultAudioFormat,
                                     quality = settings.defaultAudioQuality
                                 )
                                 vm.selectTab(MainTab.DOWNLOADS)
-                            } else if (quickInput.isNotBlank()) {
+                            } else if (quickInput.isNotBlank() && !isValidUrl) {
                                 vm.performSearch(quickInput)
                             }
                         },
+                        enabled = quickInput.isNotBlank() && (!isValidUrl || detectedSource.isSupported),
                         modifier = Modifier.weight(1f)
                     ) {
                         Icon(Icons.Default.AudioFile, contentDescription = null)
@@ -177,19 +290,20 @@ fun HomeScreen(
                     }
                     FilledTonalButton(
                         onClick = {
-                            if (quickInput.startsWith("http://", true) || quickInput.startsWith("https://", true)) {
+                            if (isValidUrl && detectedSource.isSupported) {
                                 vm.enqueueDownload(
-                                    title = quickInput,
+                                    title = matchingPreview?.title?.ifBlank { quickInput } ?: quickInput,
                                     url = quickInput,
                                     kind = MediaDownloadKind.VIDEO,
                                     format = settings.defaultVideoFormat,
                                     quality = settings.defaultVideoResolution
                                 )
                                 vm.selectTab(MainTab.DOWNLOADS)
-                            } else if (quickInput.isNotBlank()) {
+                            } else if (quickInput.isNotBlank() && !isValidUrl) {
                                 vm.performSearch(quickInput)
                             }
                         },
+                        enabled = quickInput.isNotBlank() && (!isValidUrl || detectedSource.isSupported),
                         modifier = Modifier.weight(1f)
                     ) {
                         Icon(Icons.Default.VideoFile, contentDescription = null)

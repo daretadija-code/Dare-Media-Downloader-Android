@@ -13,6 +13,7 @@ import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
+import com.daremediadownloader.android.BuildConfig
 import com.daremediadownloader.android.DareMediaDownloaderApp
 import com.daremediadownloader.android.MainActivity
 
@@ -27,7 +28,7 @@ class DownloadForegroundService : Service() {
             return START_NOT_STICKY
         }
 
-        val title = intent?.getStringExtra(EXTRA_TITLE) ?: "Dare Media Downloader 4.2"
+        val title = intent?.getStringExtra(EXTRA_TITLE) ?: "Dare Media Downloader ${BuildConfig.VERSION_NAME}"
         val text = intent?.getStringExtra(EXTRA_TEXT) ?: "Preuzimanje u toku..."
         val progress = intent?.getIntExtra(EXTRA_PROGRESS, -1) ?: -1
 

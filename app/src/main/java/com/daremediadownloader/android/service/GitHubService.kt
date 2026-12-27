@@ -36,12 +36,14 @@ class GitHubService(private val db: DatabaseHelper) {
     }
 
     suspend fun fetchChangelog(): Pair<List<ChangelogEntry>, String> = withContext(Dispatchers.IO) {
+        val bundled = bundledChangelog()
         try {
             val json = httpGet(RELEASES_API)
             val entries = parseChangelogJson(json)
             if (entries.isNotEmpty()) {
+                val merged = mergeBundledAndRemote(bundled, entries)
                 db.saveCache(DatabaseHelper.KEY_CHANGELOG_CACHE, json)
-                return@withContext entries to "GitHub Releases (${entries.size})"
+                return@withContext merged to "Release history (${merged.size})"
             }
         } catch (_: Exception) {
             // Fall through to cache / bundled
@@ -50,11 +52,13 @@ class GitHubService(private val db: DatabaseHelper) {
         val cached = db.loadCache(DatabaseHelper.KEY_CHANGELOG_CACHE)
         if (!cached.isNullOrBlank()) {
             val entries = runCatching { parseChangelogJson(cached) }.getOrDefault(emptyList())
-            if (entries.isNotEmpty()) return@withContext entries to "Keširana istorija (${entries.size})"
+            if (entries.isNotEmpty()) {
+                val merged = mergeBundledAndRemote(bundled, entries)
+                return@withContext merged to "Cached release history (${merged.size})"
+            }
         }
 
-        val bundled = bundledChangelog()
-        bundled to "Ugrađena istorija verzija (${bundled.size})"
+        bundled to "Built-in release history (${bundled.size})"
     }
 
     suspend fun fetchStats(): GitHubStatsInfo = withContext(Dispatchers.IO) {
@@ -167,6 +171,106 @@ class GitHubService(private val db: DatabaseHelper) {
             )
         }
 
+        private val SHA_LINE_REGEX = Regex("^[0-9a-fA-F]{64}\\s+\\S+")
+        private val MD_LINK_REGEX = Regex("\\[([^\\]]+)\\]\\(([^)]+)\\)")
+        private val MULTI_BLANK_REGEX = Regex("\\n{3,}")
+
+        /**
+         * Strips author biography/contact, privacy policy, download links, and SHA-256 blocks
+         * so What's New displays EXCLUSIVELY version changes.
+         */
+        fun sanitizeReleaseNotesBody(rawBody: String?): String {
+            if (rawBody.isNullOrBlank()) return ""
+            val lines = rawBody.replace("\r\n", "\n").split("\n")
+            val sb = StringBuilder()
+            var skipSection = false
+            var inCodeBlock = false
+
+            for (rawLine in lines) {
+                val trimmed = rawLine.trim()
+                if (trimmed.startsWith("```")) {
+                    inCodeBlock = !inCodeBlock
+                    continue
+                }
+                if (inCodeBlock && skipSection) continue
+
+                if (trimmed.startsWith("#")) {
+                    val heading = trimmed.trimStart('#').trim().lowercase()
+                    if ("preuzimanje" in heading ||
+                        "download" in heading ||
+                        "direktni link" in heading ||
+                        "sha-256" in heading ||
+                        "checksum" in heading ||
+                        "kontrolni zbir" in heading ||
+                        "o autoru" in heading ||
+                        "about the author" in heading ||
+                        "biografij" in heading ||
+                        "politika privatnosti" in heading ||
+                        "privacy policy" in heading
+                    ) {
+                        skipSection = true
+                        continue
+                    }
+                    skipSection = false
+                    if (heading.startsWith("dare media downloader")) continue
+                }
+
+                if (skipSection) continue
+
+                val lower = trimmed.lowercase()
+                if (trimmed == "---" || trimmed == "***") continue
+                if (lower.startsWith("**autor") || lower.startsWith("**author") ||
+                    lower.startsWith("autor:") || lower.startsWith("author:") ||
+                    lower.startsWith("**licenca") || lower.startsWith("**license") ||
+                    lower.startsWith("**verzija") || lower.startsWith("**version") ||
+                    lower.startsWith("**minimalna verzija") || lower.startsWith("**podrazumevani jezik") ||
+                    "dare.tadija@gmail.com" in lower ||
+                    "t.me/dare988" in lower ||
+                    "/releases/download/" in lower ||
+                    "/releases/tag/" in lower ||
+                    "politika privatnosti" in lower ||
+                    "privacy policy" in lower ||
+                    "nije profesionalni programer" in lower ||
+                    "not a professional programmer" in lower
+                ) {
+                    continue
+                }
+                if (SHA_LINE_REGEX.matches(trimmed)) continue
+
+                val cleanedLine = MD_LINK_REGEX.replace(rawLine) { m ->
+                    val url = m.groupValues[2]
+                    if (url.contains("/releases/", true) || url.contains("t.me/", true)) ""
+                    else m.groupValues[1]
+                }.trimEnd()
+
+                if (cleanedLine.isBlank() && sb.isEmpty()) continue
+                sb.appendLine(cleanedLine)
+            }
+
+            return MULTI_BLANK_REGEX.replace(sb.toString(), "\n\n").trim()
+        }
+
+        fun mergeBundledAndRemote(
+            bundled: List<ChangelogEntry>,
+            remote: List<ChangelogEntry>
+        ): List<ChangelogEntry> {
+            val byVersion = LinkedHashMap<String, ChangelogEntry>()
+            for (b in bundled) {
+                byVersion[b.version.lowercase()] = b.copy(body = sanitizeReleaseNotesBody(b.body))
+            }
+            for (r in remote) {
+                val cleanBody = sanitizeReleaseNotesBody(r.body)
+                if (cleanBody.isBlank()) continue
+                val key = r.version.lowercase()
+                if (!byVersion.containsKey(key)) {
+                    byVersion[key] = r.copy(body = cleanBody)
+                }
+            }
+            return byVersion.values
+                .sortedWith { a, b -> compareVersions(b.version, a.version) }
+                .mapIndexed { idx, entry -> entry.copy(isLatest = idx == 0) }
+        }
+
         fun parseChangelogJson(json: String): List<ChangelogEntry> {
             val arr = JSONArray(json)
             val list = mutableListOf<ChangelogEntry>()
@@ -175,14 +279,15 @@ class GitHubService(private val db: DatabaseHelper) {
                 if (rel.optBoolean("draft", false)) continue
                 val tag = rel.optString("tag_name", "")
                 val name = rel.optString("name").ifBlank { "Dare Media Downloader $tag" }
-                val body = rel.optString("body").ifBlank { "Nema dodatnog opisa izmena." }
+                val rawBody = rel.optString("body")
+                val cleanBody = sanitizeReleaseNotesBody(rawBody).ifBlank { "No additional release notes." }
                 val url = rel.optString("html_url", REPO_HTML_URL)
                 val pub = rel.optString("published_at", "").take(10)
                 list += ChangelogEntry(
                     version = normalizeVersion(tag),
                     tagName = tag,
                     title = name,
-                    body = body.trim(),
+                    body = cleanBody,
                     publishedAt = pub,
                     releaseUrl = url,
                     isLatest = list.isEmpty()
@@ -248,17 +353,80 @@ class GitHubService(private val db: DatabaseHelper) {
 
         fun bundledChangelog(): List<ChangelogEntry> = listOf(
             ChangelogEntry(
+                version = "5.0",
+                tagName = "v5.0",
+                title = "Dare Media Downloader 5.0 (Android)",
+                publishedAt = "2026-12-27",
+                releaseUrl = "$REPO_HTML_URL/releases/tag/v5.0",
+                isLatest = true,
+                body = """
+                    What's New in 5.0:
+                    • Automatic URL Source Detection & Multi-Engine Architecture: pasting or sharing a link automatically recognizes the source and selects the right download engine.
+                    • Existing YouTube System Preserved: YouTube downloads, Shorts, Playlists, Channels, progressive stream playback, and yt-dlp updates remain untouched.
+                    • Expanded Multi-Site Support with Dedicated Engines:
+                      - Multi-Site Extractor Engine (yt-dlp site profiles) for SoundCloud, Vimeo, Dailymotion, TikTok, Instagram, Facebook, X (Twitter), Twitch, Reddit, Bandcamp, Mixcloud, Rumble, Odysee, Bilibili, VK, OK.ru, Internet Archive, BBC, TED, ARTE, RTS/RTV, and 1000+ public sites.
+                      - Native Direct HTTP Media Downloader for direct audio/video links (.mp3, .m4a, .flac, .wav, .ogg, .opus, .mp4, .mkv, .webm, .mov, .avi) with optional FFmpeg conversion.
+                      - FFmpeg HLS/DASH Stream Engine for public .m3u8 and .mpd manifests.
+                      - Native Podcast & RSS Feed Engine with episode listing, preview, playback, and direct download.
+                      - Honest DRM Detection: clearly informs users when a URL belongs to a DRM-protected platform (Netflix, Spotify, Disney+, Max, Prime Video, Apple TV+, etc.).
+                    • Pre-Download Content Preview: inspect title, author, source, engine, duration, file size, format summary, and podcast/playlist items before downloading.
+                    • Rebuilt What's New Tab: strictly shows version changes for 5.0 and previous versions with search and Copy buttons (no author bio, privacy policy, or download links).
+                    • Reorganized About Tab: author details, biography, contact, privacy notice, supported engines, TalkBack guidance, and GPL-3.0 license cleanly organized in About.
+                    • Added Android App Bundle (AAB) packaging alongside signed universal APK.
+                """.trimIndent()
+            ),
+            ChangelogEntry(
+                version = "4.6",
+                tagName = "v4.6",
+                title = "Dare Media Downloader 4.6 (Android)",
+                publishedAt = "2026-12-26",
+                releaseUrl = "$REPO_HTML_URL/releases/tag/v4.6",
+                isLatest = false,
+                body = """
+                    What's New in 4.6:
+                    • Inline TalkBack-accessible song context menu directly below the selected search item without leaving the list.
+                    • Improved YouTube stream playback with android_vr/tv/web_embedded client resolution.
+                    • Added search result limit selector (10–250) and channel search scope.
+                """.trimIndent()
+            ),
+            ChangelogEntry(
+                version = "4.5",
+                tagName = "v4.5",
+                title = "Dare Media Downloader 4.5 (Android)",
+                publishedAt = "2026-12-26",
+                releaseUrl = "$REPO_HTML_URL/releases/tag/v4.5",
+                isLatest = false,
+                body = """
+                    What's New in 4.5:
+                    • Tabbed Settings organization (General, Downloads, Player, Updates, What's New) with full TalkBack support.
+                    • Copy Version Info and Copy Complete What's New Text actions.
+                """.trimIndent()
+            ),
+            ChangelogEntry(
+                version = "4.4",
+                tagName = "v4.4",
+                title = "Dare Media Downloader 4.4 (Android)",
+                publishedAt = "2026-12-26",
+                releaseUrl = "$REPO_HTML_URL/releases/tag/v4.4",
+                isLatest = false,
+                body = """
+                    What's New in 4.4:
+                    • Fixed Back-button navigation during playback so returning from Player never closes the app.
+                    • Preserved TalkBack focus in Downloads list when adding new items.
+                    • Added playback speed control, video screen toggle, and database backup/restore.
+                """.trimIndent()
+            ),
+            ChangelogEntry(
                 version = "4.3",
                 tagName = "v4.3",
                 title = "Dare Media Downloader 4.3 (Android)",
                 publishedAt = "2026-12-25",
                 releaseUrl = "$REPO_HTML_URL/releases/tag/v4.3",
-                isLatest = true,
+                isLatest = false,
                 body = """
-                    What's New in 4.3 (Unified Windows & Android release):
-                    • 20 complete languages: English (default), Srpski (latinica), Српски (ћирилица), Hrvatski, Bosanski, Deutsch, Français, Español, Italiano, Русский, Português, Polski, Türkçe, Nederlands, Українська, Čeština, Română, Български, Ελληνικά, Magyar.
-                    • English is now the automatic default language on first launch.
-                    • 100% localized UI across all tabs, menus, dialogs, player, downloads, settings, updates, and TalkBack labels.
+                    What's New in 4.3:
+                    • Expanded multilingual support to 20 complete languages with English default on first launch.
+                    • Complete UI localization across all tabs, menus, dialogs, player, downloads, settings, updates, and TalkBack labels.
                 """.trimIndent()
             ),
             ChangelogEntry(
@@ -269,12 +437,10 @@ class GitHubService(private val db: DatabaseHelper) {
                 releaseUrl = "$REPO_HTML_URL/releases/tag/v4.2",
                 isLatest = false,
                 body = """
-                    Prvo zvanično Android izdanje generacije 4.2 (u potpunosti usklađeno sa Windows verzijom 4.2):
-                    • Pretraživanje YouTube videa, plejlista i SoundCloud sadržaja ili direktan unos/deljenje URL linka iz drugih aplikacija.
-                    • 10 funkcionalnih audio formata: Dostupni/izvorni (MP3, M4A, OPUS, AAC) i Konvertovani putem FFmpeg (FLAC, WAV, OGG Vorbis, WMA, AIFF, AC3).
-                    • 10 funkcionalnih video formata: Dostupni/izvorni (MP4, MKV, WEBM, MOV) i Konvertovani putem FFmpeg (AVI, WMV, FLV, MPEG, TS, 3GP) + izbor rezolucije (360p – 4K).
-                    • Ugrađeni Media3 audio i video plejer sa podrazumevanom jačinom zvuka 50% (automatsko pamćenje), premotavanjem (-10s/+10s), direktnim strimovanjem i reprodukcijom preuzetih datoteka.
-                    • Omiljeni sadržaji, Istorija preuzimanja, Plejliste, 10 jezika interfejsa, GitHub ažuriranja, Statistika, automatsko ažuriranje yt-dlp komponente i puna TalkBack pristupačnost.
+                    Initial Android release (4.2):
+                    • Search YouTube videos, playlists, and SoundCloud or paste/share a direct URL.
+                    • 10 audio formats (4 native + 6 FFmpeg) and 10 video formats (4 native + 6 FFmpeg) with resolution selector (360p–4K).
+                    • Built-in Media3 player with 50% default volume, Favorites, History, Playlists, yt-dlp updates, and TalkBack accessibility.
                 """.trimIndent()
             )
         )

@@ -2,7 +2,7 @@ name: Android CI, Emulator Verification & Release
 
 on:
   push:
-    branches: [ main ]
+    branches: [ main, 'v5*' ]
     tags: [ 'v*' ]
   pull_request:
     branches: [ main ]
@@ -14,9 +14,9 @@ on:
         default: false
         type: boolean
       release_tag:
-        description: 'Release tag (e.g. v4.2)'
+        description: 'Release tag (e.g. v5.0)'
         required: false
-        default: 'v4.2'
+        default: 'v5.0'
         type: string
 
 permissions:
@@ -73,15 +73,17 @@ jobs:
             echo "signed=false" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Build Release APK
+      - name: Build Release APK and Android App Bundle (AAB)
         env:
           DMD_KEYSTORE_PATH: ${{ runner.temp }}/dmd-release.p12
           DMD_KEYSTORE_PASSWORD: ${{ secrets.DMD_KEYSTORE_PASSWORD }}
           DMD_KEY_ALIAS: ${{ steps.signing.outputs.resolved_alias }}
           DMD_KEY_PASSWORD: ${{ secrets.DMD_KEY_PASSWORD }}
-        run: gradle assembleRelease --stacktrace
+        run: |
+          gradle assembleRelease --stacktrace
+          gradle bundleRelease --stacktrace
 
-      - name: Verify APK signature & prepare release artifacts
+      - name: Verify APK & AAB signatures & prepare release artifacts
         id: package
         run: |
           VERSION=$(python3 -c "import json; print(json.load(open('version.json'))['version'])")
@@ -97,16 +99,22 @@ jobs:
           else
             RAW_APK="app/build/outputs/apk/release/app-release-unsigned.apk"
           fi
+          RAW_AAB="app/build/outputs/bundle/release/app-release.aab"
 
           APK_NAME="Dare-Media-Downloader-${VERSION}-Android.apk"
+          AAB_NAME="Dare-Media-Downloader-${VERSION}-Android.aab"
           cp "$RAW_APK" "release-out/${APK_NAME}"
+          cp "$RAW_AAB" "release-out/${AAB_NAME}"
 
           if [ "${{ steps.signing.outputs.signed }}" = "true" ]; then
             "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "release-out/${APK_NAME}"
+            jarsigner -verify -verbose "release-out/${AAB_NAME}" | tail -n 10
           fi
 
           APK_SHA=$(sha256sum "release-out/${APK_NAME}" | awk '{print $1}')
           APK_BYTES=$(stat -c%s "release-out/${APK_NAME}")
+          AAB_SHA=$(sha256sum "release-out/${AAB_NAME}" | awk '{print $1}')
+          AAB_BYTES=$(stat -c%s "release-out/${AAB_NAME}")
 
           python3 - <<EOF
           import json, pathlib
@@ -120,21 +128,26 @@ jobs:
               "apk_name": "${APK_NAME}",
               "apk_size_bytes": int("${APK_BYTES}"),
               "apk_sha256": "${APK_SHA}",
+              "aab_name": "${AAB_NAME}",
+              "aab_size_bytes": int("${AAB_BYTES}"),
+              "aab_sha256": "${AAB_SHA}",
               "published_at_utc": "${PUBLISHED_UTC}",
-              "compatibility": "Android 8.0+ (API ${MIN_SDK}+), universal APK"
+              "compatibility": "Android 8.0+ (API ${MIN_SDK}+), universal APK & AAB"
           }
           pathlib.Path("release-out/update-manifest.json").write_text(
               json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
           )
           EOF
 
-          (cd release-out && sha256sum "${APK_NAME}" update-manifest.json > SHA256SUMS.txt)
+          (cd release-out && sha256sum "${APK_NAME}" "${AAB_NAME}" update-manifest.json > SHA256SUMS.txt)
           cat release-out/SHA256SUMS.txt
-          ls -lh "release-out/${APK_NAME}"
+          ls -lh "release-out/${APK_NAME}" "release-out/${AAB_NAME}"
 
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "apk_name=${APK_NAME}" >> "$GITHUB_OUTPUT"
           echo "apk_sha256=${APK_SHA}" >> "$GITHUB_OUTPUT"
+          echo "aab_name=${AAB_NAME}" >> "$GITHUB_OUTPUT"
+          echo "aab_sha256=${AAB_SHA}" >> "$GITHUB_OUTPUT"
 
       - name: Enable KVM for Android Emulator
         run: |
@@ -181,42 +194,38 @@ jobs:
           VERSION="${{ steps.package.outputs.version }}"
           APK_NAME="${{ steps.package.outputs.apk_name }}"
           APK_SHA="${{ steps.package.outputs.apk_sha256 }}"
+          AAB_NAME="${{ steps.package.outputs.aab_name }}"
+          AAB_SHA="${{ steps.package.outputs.aab_sha256 }}"
 
           cat <<EOF > release-notes.md
           # Dare Media Downloader ${VERSION} (Android)
 
-          **Autor:** Darko Tadić (\`dare.tadija@gmail.com\` | https://t.me/Dare988)
-          **Verzija:** ${VERSION} (ista generacija kao Windows verzija ${VERSION})
-          **Minimalna verzija Androida:** Android 8.0 (API 26)
-          **Podrazumevani jezik / Default Language:** English (20 potpuno prevedenih jezika / 20 complete languages)
-          **Licenca:** GNU GPL-3.0-only
+          ## Tested & Verified Features in ${VERSION}
 
-          ---
+          - **Preserved YouTube System:** Existing YouTube download, search, Shorts, Playlists, Channels, progressive Media3 playback, and yt-dlp updates remain intact.
+          - **Automatic URL Source Detection & Dedicated Non-YouTube Engines:**
+            - Multi-Site Extractor (yt-dlp profiles): SoundCloud, Vimeo, Dailymotion, TikTok, Instagram, Facebook, X (Twitter), Twitch, Reddit, Bandcamp, Mixcloud, Rumble, Odysee, Bilibili, VK, OK.ru, Internet Archive, BBC, TED, ARTE, RTS/RTV, and public non-DRM sites.
+            - Native Direct HTTP Media Engine for direct audio/video URLs (.mp3, .m4a, .flac, .wav, .ogg, .opus, .mp4, .mkv, .webm, .mov, .avi) with optional FFmpeg conversion.
+            - FFmpeg Stream Engine for public HLS (.m3u8) and DASH (.mpd) streams.
+            - Native Podcast & RSS Feed Engine with episode listing, preview, playback, and download.
+            - Honest DRM detection for protected platforms (Netflix, Spotify, Disney+, Max, Prime Video, Apple TV+, etc.).
+          - **Pre-Download Content Preview:** Inspect title, author, source, engine, duration, file size, and podcast/playlist items before downloading.
+          - **Rebuilt What's New Tab:** Strictly shows version changes (5.0 and previous versions) with search and copy controls.
+          - **Reorganized About Tab:** Author details, biography, privacy notice, supported engines, TalkBack guidance, and GPL-3.0 license.
+          - **10 Audio + 10 Video Formats**, **20 languages (English default)**, **signed APK & AAB**.
 
-          ## Preuzimanje / Download
-
-          - **Android APK:** [${APK_NAME}](https://github.com/daretadija-code/Dare-Media-Downloader-Android/releases/download/${TAG}/${APK_NAME})
-          - **Windows verzija ${VERSION}:** https://github.com/daretadija-code/Dare-Media-Downloader/releases/tag/${TAG}
-
-          ## Funkcionalnosti verzije ${VERSION}
-
-          - **20 potpuno prevedenih jezika (English podrazumevani pri prvom pokretanju):** English, Srpski (latinica), Српски (ћирилица), Hrvatski, Bosanski, Deutsch, Français, Español, Italiano, Русский, Português, Polski, Türkçe, Nederlands, Українська, Čeština, Română, Български, Ελληνικά, Magyar.
-          - Pretraživanje YouTube videa, plejlista i SoundCloud sadržaja ili direktan unos / deljenje linka (*Share*).
-          - **10 funkcionalnih audio formata:** MP3, M4A, OPUS, AAC (izvorni) + FLAC, WAV, OGG Vorbis, WMA, AIFF, AC3 (FFmpeg).
-          - **10 funkcionalnih video formata:** MP4, MKV, WEBM, MOV (izvorni) + AVI, WMV, FLV, MPEG, TS, 3GP (FFmpeg) uz izbor rezolucije (360p – 4K).
-          - **Ugrađeni Media3 audio/video plejer** sa podrazumevanom jačinom zvuka **50%** (automatsko pamćenje).
-          - **Omiljeni**, **Istorija**, **Plejliste**, **ažuriranje \`yt-dlp\` komponente**, **GitHub ažuriranja**, **Statistika** i **TalkBack pristupačnost**.
-
-          ## SHA-256 kontrolni zbir
+          ## SHA-256 Checksums
 
           \`\`\`text
           ${APK_SHA}  ${APK_NAME}
+          ${AAB_SHA}  ${AAB_NAME}
           \`\`\`
           EOF
 
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" \
               "release-out/${APK_NAME}" \
+              "release-out/${AAB_NAME}" \
               release-out/SHA256SUMS.txt \
               release-out/update-manifest.json \
               --clobber
@@ -227,6 +236,7 @@ jobs:
           else
             gh release create "$TAG" \
               "release-out/${APK_NAME}" \
+              "release-out/${AAB_NAME}" \
               release-out/SHA256SUMS.txt \
               release-out/update-manifest.json \
               --title "Dare Media Downloader ${VERSION} (Android)" \

@@ -73,6 +73,7 @@ import com.daremediadownloader.android.BuildConfig
 import com.daremediadownloader.android.model.MediaSearchResult
 import com.daremediadownloader.android.model.SupportedFormatOptions
 import com.daremediadownloader.android.service.GitHubService
+import com.daremediadownloader.android.service.MediaSourceDetector
 import com.daremediadownloader.android.ui.MainViewModel
 import com.daremediadownloader.android.ui.MoreSection
 
@@ -607,11 +608,23 @@ private fun UpdatesContent(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ChangelogContent(vm: MainViewModel, t: (String) -> String) {
     val entries by vm.changelog.collectAsState()
     val note by vm.changelogNote.collectAsState()
     val clipboard = LocalClipboardManager.current
+    var searchQuery by remember { mutableStateOf("") }
+    var selectedVersion by remember(entries) { mutableStateOf(entries.firstOrNull()?.version ?: "") }
+
+    val filteredEntries = remember(entries, searchQuery) {
+        val q = searchQuery.trim()
+        if (q.isEmpty()) entries
+        else entries.filter {
+            it.title.contains(q, true) || it.version.contains(q, true) || it.body.contains(q, true)
+        }
+    }
+    val activeEntry = filteredEntries.firstOrNull { it.version == selectedVersion } ?: filteredEntries.firstOrNull()
 
     Column(
         modifier = Modifier
@@ -630,18 +643,56 @@ private fun ChangelogContent(vm: MainViewModel, t: (String) -> String) {
             }
         }
 
-        // Dare World Radio–style Copy Complete Text buttons
+        OutlinedTextField(
+            value = searchQuery,
+            onValueChange = { searchQuery = it },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            label = { Text(t("FavoritesFilterLabel").replace("_", "")) }
+        )
+
+        // Version selector chips: Current version first, then previous versions
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            filteredEntries.forEach { e ->
+                FilterChip(
+                    selected = activeEntry?.version == e.version,
+                    onClick = { selectedVersion = e.version },
+                    label = { Text(if (e.isLatest) "v${e.version} ★" else "v${e.version}") }
+                )
+            }
+        }
+
+        // Copy Current Version / Copy All Versions buttons
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilledTonalButton(
+                onClick = {
+                    activeEntry?.let { e ->
+                        val cleanBody = GitHubService.sanitizeReleaseNotesBody(e.body)
+                        clipboard.setText(AnnotatedString("${e.title} (${e.tagName})\n\n$cleanBody"))
+                        vm.showStatus(t("WhatsNewCopiedCurrent"))
+                    }
+                },
+                enabled = activeEntry != null,
+                modifier = Modifier.weight(1f)
+            ) {
+                Icon(Icons.Default.ContentCopy, contentDescription = null)
+                Spacer(Modifier.padding(horizontal = 3.dp))
+                Text(t("WhatsNewBtnCopyCurrent"))
+            }
             Button(
                 onClick = {
                     val fullText = buildString {
                         appendLine("Dare Media Downloader — What's New")
                         appendLine("====================================")
                         entries.forEach { e ->
+                            val cleanBody = GitHubService.sanitizeReleaseNotesBody(e.body)
                             appendLine()
                             appendLine("${e.title} (${e.tagName})")
                             if (e.publishedAt.isNotBlank()) appendLine(e.publishedAt)
-                            appendLine(e.body)
+                            appendLine(cleanBody)
                             appendLine("------------------------------------")
                         }
                     }.trim()
@@ -650,36 +701,41 @@ private fun ChangelogContent(vm: MainViewModel, t: (String) -> String) {
                         vm.showStatus(t("WhatsNewCopiedAll"))
                     }
                 },
-                modifier = Modifier.fillMaxWidth()
+                enabled = entries.isNotEmpty(),
+                modifier = Modifier.weight(1f)
             ) {
                 Icon(Icons.Default.ContentCopy, contentDescription = null)
-                Spacer(Modifier.padding(horizontal = 4.dp))
+                Spacer(Modifier.padding(horizontal = 3.dp))
                 Text(t("WhatsNewBtnCopyAll"))
             }
         }
 
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            items(entries, key = { it.tagName + it.version }) { e ->
-                Card(modifier = Modifier.fillMaxWidth()) {
-                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(e.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                            IconButton(onClick = {
-                                clipboard.setText(AnnotatedString("${e.title} (${e.tagName})\n\n${e.body}"))
-                                vm.showStatus(t("WhatsNewCopiedCurrent"))
-                            }) {
-                                Icon(Icons.Default.ContentCopy, contentDescription = t("WhatsNewBtnCopyCurrent"))
-                            }
-                        }
-                        if (e.publishedAt.isNotBlank()) {
-                            Text(e.publishedAt, style = MaterialTheme.typography.labelSmall)
-                        }
-                        Text(e.body, style = MaterialTheme.typography.bodySmall)
+        // Strictly shows ONLY the sanitized release changes of the selected version
+        activeEntry?.let { e ->
+            val cleanBody = remember(e.body) { GitHubService.sanitizeReleaseNotesBody(e.body) }
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = e.title,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.semantics { heading() }
+                    )
+                    if (e.publishedAt.isNotBlank()) {
+                        Text(e.publishedAt, style = MaterialTheme.typography.labelSmall)
                     }
+                    HorizontalDivider()
+                    Text(cleanBody, style = MaterialTheme.typography.bodyMedium)
                 }
             }
         }
@@ -739,31 +795,76 @@ private fun AboutContent(t: (String) -> String, onShowLicenseDialog: () -> Unit)
             .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        // 1. App Overview Card
+        Card(modifier = Modifier.fillMaxWidth()) {
+            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    text = "${t("AppTitle")} (Android)",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.semantics { heading() }
+                )
+                Text(t("AboutAndroidPlatform"))
+                Text(t("HelpLicenseInfo"))
+            }
+        }
+
+        // 2. Author Information Card (moved cleanly into About)
         Card(modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("${t("AppTitle")} (Android)", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                Text(t("AboutAndroidPlatform"))
+                Text(
+                    text = t("AboutAuthorSectionTitle"),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.semantics { heading() }
+                )
                 Text(t("HelpAuthorInfo"))
-                Text(t("HelpLicenseInfo"))
-                Spacer(Modifier.height(4.dp))
                 Text(t("HelpAuthorBio"), style = MaterialTheme.typography.bodySmall)
             }
         }
 
+        // 3. Privacy Notice Card
         Card(modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(t("AboutTalkBackTitle"), fontWeight = FontWeight.Bold)
                 Text(
-                    t("AboutTalkBackBody"),
-                    style = MaterialTheme.typography.bodySmall
+                    text = t("AboutPrivacyTitle"),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.semantics { heading() }
                 )
+                Text(t("AboutPrivacyBody"), style = MaterialTheme.typography.bodySmall)
             }
         }
 
+        // 4. Supported Sources & Multi-Engine Architecture Card
+        Card(modifier = Modifier.fillMaxWidth()) {
+            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = t("SupportedSourcesEnginesHeader"),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.semantics { heading() }
+                )
+                MediaSourceDetector.getSupportedSourcesSummary().forEach { cat ->
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text("${cat.category} (${cat.engine})", fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodySmall)
+                        Text(cat.platforms, style = MaterialTheme.typography.bodySmall)
+                        Text(cat.notes, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+        }
+
+        // 5. Accessibility Card
         Card(modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(t("HelpPlatformsTitle"), fontWeight = FontWeight.Bold)
-                Text(t("HelpPlatformsBody"), style = MaterialTheme.typography.bodySmall)
+                Text(
+                    text = t("AboutTalkBackTitle"),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.semantics { heading() }
+                )
+                Text(t("AboutTalkBackBody"), style = MaterialTheme.typography.bodySmall)
             }
         }
 
