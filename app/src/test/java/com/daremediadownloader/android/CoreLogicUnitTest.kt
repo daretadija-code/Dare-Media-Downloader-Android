@@ -10,8 +10,11 @@ import com.daremediadownloader.android.model.DownloadItem
 import com.daremediadownloader.android.model.DownloadStatus
 import com.daremediadownloader.android.model.MediaDownloadKind
 import com.daremediadownloader.android.model.SupportedFormatOptions
+import com.daremediadownloader.android.service.DownloadEngineType
 import com.daremediadownloader.android.service.FfmpegConversionHelper
 import com.daremediadownloader.android.service.GitHubService
+import com.daremediadownloader.android.service.MediaSourceDetector
+import com.daremediadownloader.android.service.MultiSourceEngineService
 import com.daremediadownloader.android.service.YtDlpEngineService
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -115,9 +118,100 @@ class CoreLogicUnitTest {
     fun mnemonicCleaningAndVersionComparisonWork() {
         assertEquals("Play", LocalizationManager.cleanMnemonic("_Play"))
         assertEquals("Download", LocalizationManager.cleanMnemonic("_Download"))
-        assertTrue(GitHubService.compareVersions("4.6", "4.5") > 0)
-        assertEquals(0, GitHubService.compareVersions("v4.6", "4.6"))
-        assertTrue(GitHubService.compareVersions("4.5", "4.6") < 0)
+        assertTrue(GitHubService.compareVersions("5.0", "4.6") > 0)
+        assertEquals(0, GitHubService.compareVersions("v5.0", "5.0"))
+        assertTrue(GitHubService.compareVersions("4.6", "5.0") < 0)
+    }
+
+    @Test
+    fun mediaSourceDetectorPreservesYouTubeRoutesMultiSiteAndFlagsDrm() {
+        val yt = MediaSourceDetector.detect("https://www.youtube.com/watch?v=dQw4w9WgXcQ")
+        assertEquals(DownloadEngineType.YOUTUBE_EXISTING, yt.engine)
+        assertEquals("YouTube", yt.platformName)
+        assertTrue(yt.isSupported)
+
+        assertEquals("SoundCloud", MediaSourceDetector.detect("https://soundcloud.com/artist/track").platformName)
+        assertEquals(DownloadEngineType.YT_DLP_MULTI_SITE, MediaSourceDetector.detect("https://www.tiktok.com/@user/video/123").engine)
+        assertEquals("Instagram", MediaSourceDetector.detect("https://www.instagram.com/reel/abc123/").platformName)
+        assertEquals("Facebook", MediaSourceDetector.detect("https://fb.watch/abc123/").platformName)
+        assertEquals("X (Twitter)", MediaSourceDetector.detect("https://x.com/user/status/123").platformName)
+        assertEquals("Vimeo", MediaSourceDetector.detect("https://vimeo.com/123456789").platformName)
+        assertEquals("Bandcamp", MediaSourceDetector.detect("https://artist.bandcamp.com/album/demo").platformName)
+
+        assertEquals(DownloadEngineType.DIRECT_MEDIA_HTTP, MediaSourceDetector.detect("https://example.com/audio/song.mp3").engine)
+        assertEquals(DownloadEngineType.DIRECT_MEDIA_HTTP, MediaSourceDetector.detect("https://example.com/video/movie.mp4").engine)
+        assertEquals(DownloadEngineType.HLS_DASH_STREAM, MediaSourceDetector.detect("https://cdn.example.com/live/master.m3u8").engine)
+        assertEquals(DownloadEngineType.HLS_DASH_STREAM, MediaSourceDetector.detect("https://cdn.example.com/vod/manifest.mpd").engine)
+        assertEquals(DownloadEngineType.PODCAST_RSS_FEED, MediaSourceDetector.detect("https://feeds.example.com/show.rss").engine)
+
+        val netflix = MediaSourceDetector.detect("https://www.netflix.com/watch/12345")
+        assertEquals(DownloadEngineType.UNSUPPORTED_DRM, netflix.engine)
+        assertFalse(netflix.isSupported)
+
+        val spotify = MediaSourceDetector.detect("https://open.spotify.com/track/4cOdK2wGLETKBW3PvgPWqT")
+        assertEquals(DownloadEngineType.UNSUPPORTED_DRM, spotify.engine)
+        assertFalse(spotify.isSupported)
+    }
+
+    @Test
+    fun multiSourceParsesPodcastRssXmlCorrectly() {
+        val xml = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <rss version="2.0" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd">
+              <channel>
+                <title>Accessible Tech Show</title>
+                <itunes:author>Dare Audio</itunes:author>
+                <description>Weekly accessible media show.</description>
+                <item>
+                  <title>Ep 1: Multi-Source</title>
+                  <guid>ep1</guid>
+                  <itunes:duration>625</itunes:duration>
+                  <enclosure url="https://cdn.example.com/ep1.mp3" length="10485760" type="audio/mpeg" />
+                </item>
+              </channel>
+            </rss>
+        """.trimIndent()
+
+        val det = MediaSourceDetector.detect("https://feeds.example.com/show.rss")
+        val preview = MultiSourceEngineService.parsePodcastRssXml(xml, det)
+        assertEquals("Accessible Tech Show", preview.title)
+        assertEquals("Dare Audio", preview.author)
+        assertEquals(1, preview.itemCount)
+        assertEquals("Ep 1: Multi-Source", preview.items[0].title)
+        assertEquals("https://cdn.example.com/ep1.mp3", preview.items[0].url)
+        assertEquals("10:25", preview.items[0].durationDisplay)
+    }
+
+    @Test
+    fun whatsNewSanitizerStripsAuthorBioPrivacyLinksAndSha256() {
+        val bundled = GitHubService.bundledChangelog()
+        assertEquals("5.0", bundled.first().version)
+        assertTrue(bundled.size >= 6)
+
+        val dirty = """
+            # Dare Media Downloader 5.0 (Android)
+            **Autor:** Darko Tadić (`dare.tadija@gmail.com` | https://t.me/Dare988)
+            ## Preuzimanje / Download
+            - [APK](https://github.com/daretadija-code/Dare-Media-Downloader-Android/releases/download/v5.0/app.apk)
+            ## Šta je novo u verziji 5.0
+            - Automatsko prepoznavanje izvora.
+            - Pregled sadržaja pre preuzimanja.
+            ## Politika privatnosti
+            Bez prikupljanja podataka.
+            ## SHA-256 kontrolni zbir
+            ```text
+            e1d6ba23317e621e0a8268a459a0e763a641bc0d85abcdef0123456789abcdef  app.apk
+            ```
+        """.trimIndent()
+
+        val clean = GitHubService.sanitizeReleaseNotesBody(dirty)
+        assertTrue(clean.contains("Automatsko prepoznavanje izvora"))
+        assertTrue(clean.contains("Pregled sadržaja pre preuzimanja"))
+        assertFalse(clean.contains("Darko Tadić"))
+        assertFalse(clean.contains("dare.tadija@gmail.com"))
+        assertFalse(clean.contains("releases/download"))
+        assertFalse(clean.contains("Politika privatnosti"))
+        assertFalse(clean.contains("e1d6ba23317e621e"))
     }
 
     @Test

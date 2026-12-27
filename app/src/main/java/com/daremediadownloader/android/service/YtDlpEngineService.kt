@@ -189,13 +189,24 @@ class YtDlpEngineService(private val context: Context) {
         }
     }
 
-    suspend fun inspectUrl(url: String): MediaSearchResult? = withContext(Dispatchers.IO) {
+    suspend fun inspectUrl(url: String, extraArgs: List<String> = emptyList()): MediaSearchResult? = withContext(Dispatchers.IO) {
         if (url.isBlank() || !ensureInitialized()) return@withContext null
         runCatching {
             val req = YoutubeDLRequest(url.trim()).apply {
                 addOption("--dump-single-json")
                 addOption("--flat-playlist")
                 addOption("--no-warnings")
+                var i = 0
+                while (i < extraArgs.size) {
+                    val opt = extraArgs[i]
+                    if (opt.startsWith("--") && i + 1 < extraArgs.size && !extraArgs[i + 1].startsWith("--")) {
+                        addOption(opt, extraArgs[i + 1])
+                        i += 2
+                    } else {
+                        addOption(opt)
+                        i++
+                    }
+                }
             }
             val resp = YoutubeDL.getInstance().execute(req)
             parseJsonLines(resp.out, forcePlaylist = false).firstOrNull()
@@ -251,7 +262,8 @@ class YtDlpEngineService(private val context: Context) {
 
     suspend fun executeDownload(
         item: DownloadItem,
-        onUpdate: (DownloadItem) -> Unit
+        onUpdate: (DownloadItem) -> Unit,
+        extraArgs: List<String> = emptyList()
     ): DownloadItem = withContext(Dispatchers.IO) {
         if (!ensureInitialized()) {
             return@withContext item.copy(
@@ -265,7 +277,7 @@ class YtDlpEngineService(private val context: Context) {
         onUpdate(current)
 
         try {
-            val req = buildDownloadRequest(item, stagingDir)
+            val req = buildDownloadRequest(item, stagingDir, extraArgs)
             var lastPath = ""
 
             YoutubeDL.getInstance().execute(req, item.id) { progress, etaInSeconds, line ->
@@ -341,13 +353,24 @@ class YtDlpEngineService(private val context: Context) {
         }
     }
 
-    private fun buildDownloadRequest(item: DownloadItem, targetDir: File): YoutubeDLRequest {
+    private fun buildDownloadRequest(item: DownloadItem, targetDir: File, extraArgs: List<String> = emptyList()): YoutubeDLRequest {
         val req = YoutubeDLRequest(item.url.trim())
         req.addOption("--newline")
         req.addOption("--progress")
         req.addOption("--continue")
         req.addOption("--no-warnings")
         req.addOption("--restrict-filenames")
+        var idx = 0
+        while (idx < extraArgs.size) {
+            val opt = extraArgs[idx]
+            if (opt.startsWith("--") && idx + 1 < extraArgs.size && !extraArgs[idx + 1].startsWith("--")) {
+                req.addOption(opt, extraArgs[idx + 1])
+                idx += 2
+            } else {
+                req.addOption(opt)
+                idx++
+            }
+        }
 
         if (item.isPlaylist) {
             req.addOption("--yes-playlist")
@@ -399,7 +422,7 @@ class YtDlpEngineService(private val context: Context) {
         return req
     }
 
-    private fun publishToPublicDownloads(sourceFile: File, kind: MediaDownloadKind): String {
+    internal fun publishToPublicDownloads(sourceFile: File, kind: MediaDownloadKind): String {
         val ext = sourceFile.extension.lowercase()
         val mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext)
             ?: if (kind == MediaDownloadKind.AUDIO) "audio/*" else "video/*"
@@ -597,14 +620,26 @@ class YtDlpEngineService(private val context: Context) {
         }
 
         fun normalizeSourceName(ieKey: String, url: String): String {
+            val detected = MediaSourceDetector.detect(url)
+            if (detected.engine != DownloadEngineType.INVALID && detected.platformName.isNotBlank()) {
+                val host = runCatching { java.net.URI(detected.normalizedUrl).host?.removePrefix("www.") }.getOrNull()
+                if (detected.platformName != host) return detected.platformName
+            }
             val lower = "$ieKey $url".lowercase()
             return when {
                 "youtube" in lower || "youtu.be" in lower -> "YouTube"
                 "dailymotion" in lower -> "Dailymotion"
                 "vimeo" in lower -> "Vimeo"
+                "tiktok" in lower -> "TikTok"
                 "facebook" in lower || "fb.watch" in lower -> "Facebook"
                 "instagram" in lower -> "Instagram"
                 "twitter" in lower || "x.com" in lower -> "X (Twitter)"
+                "twitch" in lower -> "Twitch"
+                "reddit" in lower || "redd.it" in lower -> "Reddit"
+                "bandcamp" in lower -> "Bandcamp"
+                "mixcloud" in lower -> "Mixcloud"
+                "rumble" in lower -> "Rumble"
+                "odysee" in lower -> "Odysee"
                 "bbc" in lower -> "BBC"
                 "soundcloud" in lower -> "SoundCloud"
                 "archive.org" in lower -> "Internet Archive"

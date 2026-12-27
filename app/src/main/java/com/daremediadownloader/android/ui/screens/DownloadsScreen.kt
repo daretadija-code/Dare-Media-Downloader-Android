@@ -26,6 +26,7 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
@@ -49,6 +50,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -56,6 +59,7 @@ import com.daremediadownloader.android.model.DownloadItem
 import com.daremediadownloader.android.model.DownloadStatus
 import com.daremediadownloader.android.model.MediaDownloadKind
 import com.daremediadownloader.android.model.SupportedFormatOptions
+import com.daremediadownloader.android.service.DownloadEngineType
 import com.daremediadownloader.android.ui.DownloadsSubTab
 import com.daremediadownloader.android.ui.MainViewModel
 
@@ -251,7 +255,10 @@ private fun DownloadItemCard(
 @Composable
 private fun DirectUrlContent(vm: MainViewModel, t: (String) -> String) {
     val url by vm.directUrlInput.collectAsState()
+    val detectedSource by vm.detectedSource.collectAsState()
     val inspected by vm.inspectedItem.collectAsState()
+    val preview by vm.contentPreview.collectAsState()
+    val isInspecting by vm.isInspectingPreview.collectAsState()
     val settings by vm.settings.collectAsState()
     val clipboard = LocalClipboardManager.current
 
@@ -285,16 +292,51 @@ private fun DirectUrlContent(vm: MainViewModel, t: (String) -> String) {
             }
         )
 
+        // Live Automatic Source & Engine Detection Banner
+        if (detectedSource.engine != DownloadEngineType.INVALID) {
+            Card(
+                colors = CardDefaults.cardColors(
+                    containerColor = if (detectedSource.isSupported)
+                        MaterialTheme.colorScheme.secondaryContainer
+                    else
+                        MaterialTheme.colorScheme.errorContainer
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .semantics { contentDescription = "${t("PreviewDetectedSourceLabel")}: ${detectedSource.summaryBanner}" }
+            ) {
+                Text(
+                    text = detectedSource.summaryBanner,
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (detectedSource.isSupported)
+                        MaterialTheme.colorScheme.onSecondaryContainer
+                    else
+                        MaterialTheme.colorScheme.onErrorContainer,
+                    modifier = Modifier.padding(10.dp)
+                )
+            }
+        }
+
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(
                 onClick = { vm.inspectDirectUrl() },
+                enabled = url.isNotBlank() && !isInspecting && detectedSource.engine != DownloadEngineType.INVALID,
                 modifier = Modifier.weight(1f)
             ) {
-                Text(t("BtnInspectLink"))
+                Text(t("BtnPreviewContent"))
             }
-            if (url.isNotBlank()) {
+            if (url.isNotBlank() && detectedSource.isSupported) {
                 FilledTonalButton(
-                    onClick = { vm.playMediaItem(inspected?.title ?: url, url) },
+                    onClick = {
+                        val playTarget = if (preview?.source?.engine == DownloadEngineType.PODCAST_RSS_FEED && !preview?.items.isNullOrEmpty()) {
+                            preview!!.items.first().url
+                        } else url
+                        val playTitle = if (preview?.source?.engine == DownloadEngineType.PODCAST_RSS_FEED && !preview?.items.isNullOrEmpty()) {
+                            preview!!.items.first().title
+                        } else (preview?.title ?: inspected?.title ?: url)
+                        vm.playMediaItem(playTitle, playTarget)
+                    },
                     modifier = Modifier.weight(1f)
                 ) {
                     Icon(Icons.Default.PlayArrow, contentDescription = null)
@@ -303,7 +345,105 @@ private fun DirectUrlContent(vm: MainViewModel, t: (String) -> String) {
             }
         }
 
-        inspected?.let { info ->
+        if (isInspecting) {
+            CircularProgressIndicator(modifier = Modifier.align(Alignment.CenterHorizontally))
+        }
+
+        // Rich Pre-Download Content Preview Card
+        preview?.let { p ->
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .semantics { contentDescription = p.accessibleSummary }
+            ) {
+                Column(
+                    modifier = Modifier.padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(
+                        text = t("PreviewPanelHeading"),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "${p.title} [${p.source.platformName}]",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold
+                    )
+                    val meta = listOfNotNull(
+                        p.author.takeIf { it.isNotBlank() },
+                        if (p.isCollection && p.itemCount > 0) "${p.itemCount} items"
+                        else p.durationDisplay.takeIf { it != "-" },
+                        p.fileSizeDisplay.takeIf { it != "-" },
+                        p.formatSummary.takeIf { it.isNotBlank() },
+                        p.source.engineDisplayName.takeIf { it.isNotBlank() }
+                    ).joinToString(" • ")
+                    if (meta.isNotBlank()) {
+                        Text(meta, style = MaterialTheme.typography.bodySmall)
+                    }
+                    if (p.descriptionSnippet.isNotBlank()) {
+                        Text(
+                            text = p.descriptionSnippet,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 3,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    if (p.warningMessage.isNotBlank()) {
+                        Text(
+                            text = p.warningMessage,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+
+                    // Preview episodes / collection items (e.g. Podcast RSS Feed) before downloading
+                    if (p.items.isNotEmpty()) {
+                        HorizontalDivider(modifier = Modifier.padding(vertical = 6.dp))
+                        Text(
+                            text = "${t("BtnPreviewChooseItems")} (${p.items.size})",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                        p.items.take(15).forEach { ep ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(ep.title, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(
+                                        listOfNotNull(ep.durationDisplay.takeIf { it != "-" }, ep.fileSizeEstimate.takeIf { it.isNotBlank() }).joinToString(" • "),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                IconButton(onClick = { vm.playMediaItem(ep.title, ep.url) }) {
+                                    Icon(Icons.Default.PlayArrow, contentDescription = "${t("PlayerPlay")} ${ep.title}")
+                                }
+                                IconButton(onClick = {
+                                    vm.enqueueDownload(
+                                        title = ep.title,
+                                        url = ep.url,
+                                        kind = kind,
+                                        format = if (kind == MediaDownloadKind.AUDIO) audioFormat else videoFormat,
+                                        quality = if (kind == MediaDownloadKind.AUDIO) audioBitrate else videoResolution,
+                                        isPlaylist = false
+                                    )
+                                    vm.selectDownloadsSubTab(DownloadsSubTab.QUEUE)
+                                }) {
+                                    Icon(Icons.Default.Download, contentDescription = "${t("BtnDownload")} ${ep.title}")
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        } ?: inspected?.let { info ->
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(12.dp)) {
                     Text(info.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
@@ -398,9 +538,9 @@ private fun DirectUrlContent(vm: MainViewModel, t: (String) -> String) {
 
         Button(
             onClick = {
-                if (url.isNotBlank()) {
+                if (url.isNotBlank() && detectedSource.isSupported) {
                     vm.enqueueDownload(
-                        title = inspected?.title ?: url,
+                        title = preview?.title?.ifBlank { url } ?: inspected?.title ?: url,
                         url = url,
                         kind = kind,
                         format = if (kind == MediaDownloadKind.AUDIO) audioFormat else videoFormat,
@@ -410,7 +550,7 @@ private fun DirectUrlContent(vm: MainViewModel, t: (String) -> String) {
                     vm.selectDownloadsSubTab(DownloadsSubTab.QUEUE)
                 }
             },
-            enabled = url.isNotBlank(),
+            enabled = url.isNotBlank() && detectedSource.isSupported,
             modifier = Modifier.fillMaxWidth()
         ) {
             Icon(Icons.Default.Download, contentDescription = null)

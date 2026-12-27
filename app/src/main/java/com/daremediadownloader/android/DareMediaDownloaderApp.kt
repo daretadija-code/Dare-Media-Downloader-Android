@@ -12,6 +12,7 @@ import com.daremediadownloader.android.data.DatabaseHelper
 import com.daremediadownloader.android.data.LocalizationManager
 import com.daremediadownloader.android.data.SettingsRepository
 import com.daremediadownloader.android.service.GitHubService
+import com.daremediadownloader.android.service.MultiSourceEngineService
 import com.daremediadownloader.android.service.YtDlpEngineService
 
 class DareMediaDownloaderApp : Application() {
@@ -24,6 +25,8 @@ class DareMediaDownloaderApp : Application() {
         private set
     lateinit var ytDlpEngine: YtDlpEngineService
         private set
+    lateinit var multiSourceEngine: MultiSourceEngineService
+        private set
     lateinit var gitHubService: GitHubService
         private set
 
@@ -34,6 +37,7 @@ class DareMediaDownloaderApp : Application() {
         database = DatabaseHelper(this)
         settingsRepository = SettingsRepository(this)
         ytDlpEngine = YtDlpEngineService(this)
+        multiSourceEngine = MultiSourceEngineService(this, ytDlpEngine)
         gitHubService = GitHubService(database)
     }
 

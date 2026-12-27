@@ -25,7 +25,11 @@ import com.daremediadownloader.android.model.MediaDownloadKind
 import com.daremediadownloader.android.model.MediaSearchResult
 import com.daremediadownloader.android.model.SearchScope
 import com.daremediadownloader.android.model.UpdateInfo
+import com.daremediadownloader.android.service.DownloadEngineType
 import com.daremediadownloader.android.service.DownloadForegroundService
+import com.daremediadownloader.android.service.MediaContentPreview
+import com.daremediadownloader.android.service.MediaSourceDetector
+import com.daremediadownloader.android.service.SourceDetectionResult
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -66,6 +70,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val db = app.database
     private val settingsRepo = app.settingsRepository
     private val engine = app.ytDlpEngine
+    private val multiSource = app.multiSourceEngine
     private val github = app.gitHubService
 
     private val _selectedTab = MutableStateFlow(MainTab.HOME)
@@ -129,12 +134,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _playlistItems = MutableStateFlow<List<MediaSearchResult>>(emptyList())
     val playlistItems: StateFlow<List<MediaSearchResult>> = _playlistItems.asStateFlow()
 
-    // Direct URL input
+    // Direct URL input & v5.0 Multi-Source Preview
     private val _directUrlInput = MutableStateFlow("")
     val directUrlInput: StateFlow<String> = _directUrlInput.asStateFlow()
 
+    private val _detectedSource = MutableStateFlow(MediaSourceDetector.detect(null))
+    val detectedSource: StateFlow<SourceDetectionResult> = _detectedSource.asStateFlow()
+
     private val _inspectedItem = MutableStateFlow<MediaSearchResult?>(null)
     val inspectedItem: StateFlow<MediaSearchResult?> = _inspectedItem.asStateFlow()
+
+    private val _contentPreview = MutableStateFlow<MediaContentPreview?>(null)
+    val contentPreview: StateFlow<MediaContentPreview?> = _contentPreview.asStateFlow()
+
+    private val _isInspectingPreview = MutableStateFlow(false)
+    val isInspectingPreview: StateFlow<Boolean> = _isInspectingPreview.asStateFlow()
 
     // Downloads
     private val _downloads = MutableStateFlow<List<DownloadItem>>(emptyList())
@@ -362,22 +376,58 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    // --- Direct URL & Playlists ---
+    // --- Direct URL, Automatic Source Detection & Pre-Download Preview ---
 
-    fun updateDirectUrl(url: String) { _directUrlInput.value = url }
+    fun updateDirectUrl(url: String) {
+        _directUrlInput.value = url
+        val det = MediaSourceDetector.detect(url)
+        _detectedSource.value = det
+        if (_contentPreview.value?.source?.normalizedUrl != det.normalizedUrl) {
+            _contentPreview.value = if (det.engine == DownloadEngineType.UNSUPPORTED_DRM) {
+                MediaContentPreview(
+                    source = det,
+                    title = det.platformName,
+                    contentType = "DRM Protected",
+                    warningMessage = det.note
+                )
+            } else {
+                null
+            }
+            _inspectedItem.value = null
+        }
+    }
 
     fun inspectDirectUrl(urlOverride: String? = null) {
         val u = (urlOverride ?: _directUrlInput.value).trim()
         if (u.isEmpty()) return
+        if (urlOverride != null) updateDirectUrl(u)
+        val det = MediaSourceDetector.detect(u)
+        _detectedSource.value = det
+        if (det.engine == DownloadEngineType.INVALID) {
+            showStatus(localization.get("ErrorInvalidUrl"))
+            return
+        }
         viewModelScope.launch {
-            showStatus("Analiziram link...")
-            val item = engine.inspectUrl(u)
-            _inspectedItem.value = item
-            if (item != null) {
-                showStatus("${item.title} (${item.source}, ${item.durationDisplay})")
-            } else {
-                showStatus("Nije moguće učitati detalje linka, ali možete pokrenuti preuzimanje.")
+            _isInspectingPreview.value = true
+            showStatus("${localization.get("StatusInspecting")} (${det.platformName})")
+            val preview = multiSource.inspectContentPreview(u)
+            _isInspectingPreview.value = false
+            _contentPreview.value = preview
+            if (preview.isSupported) {
+                _inspectedItem.value = MediaSearchResult(
+                    title = preview.title,
+                    author = preview.author,
+                    durationDisplay = preview.durationDisplay,
+                    contentType = preview.contentType,
+                    isPlaylist = preview.isCollection,
+                    playlistItemCount = preview.itemCount.takeIf { it > 0 },
+                    thumbnailUrl = preview.thumbnailUrl,
+                    source = preview.source.platformName,
+                    url = preview.source.normalizedUrl,
+                    fileSizeEstimate = preview.fileSizeDisplay
+                )
             }
+            showStatus(preview.accessibleSummary)
         }
     }
 
@@ -431,6 +481,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         isPlaylist: Boolean = false
     ) {
         if (url.isBlank()) return
+        val det = MediaSourceDetector.detect(url)
+        if (det.engine == DownloadEngineType.UNSUPPORTED_DRM) {
+            showStatus(det.note)
+            return
+        }
         val item = DownloadItem(
             title = title.ifBlank { url },
             url = url.trim(),
@@ -442,20 +497,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         )
         // Append at end so TalkBack focus on existing items NEVER shifts or jumps to top!
         _downloads.update { it + item }
-        showStatus("${localization.get("StatusDownloadStarted")}: ${item.title} (${item.format.uppercase()})")
+        showStatus("${localization.get("StatusDownloadStarted")}: ${item.title} (${det.platformName} • ${item.format.uppercase()})")
         startDownloadJob(item)
     }
 
     private fun startDownloadJob(item: DownloadItem) {
         val job = viewModelScope.launch {
             downloadSemaphore.withPermit {
+                val appNotifTitle = "Dare Media Downloader ${BuildConfig.VERSION_NAME}"
                 DownloadForegroundService.startOrUpdate(
                     app,
-                    "Dare Media Downloader 4.6",
+                    appNotifTitle,
                     "${item.title} (${item.format.uppercase()})",
                     0
                 )
-                val finalItem = engine.executeDownload(item) { updated ->
+                val onProgressUpdate: (DownloadItem) -> Unit = { updated ->
                     updateDownloadInList(updated)
                     if (updated.status == DownloadStatus.DOWNLOADING || updated.status == DownloadStatus.CONVERTING) {
                         val label = if (updated.status == DownloadStatus.CONVERTING) {
@@ -465,11 +521,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         }
                         DownloadForegroundService.startOrUpdate(
                             app,
-                            "Dare Media Downloader 4.6",
+                            appNotifTitle,
                             label,
                             updated.progressPercent.toInt().coerceIn(0, 100)
                         )
                     }
+                }
+
+                // Preserve existing YouTube engine completely untouched; route non-YouTube URLs to dedicated engines
+                val detected = MediaSourceDetector.detect(item.url)
+                val finalItem = if (detected.engine == DownloadEngineType.YOUTUBE_EXISTING) {
+                    engine.executeDownload(item, onProgressUpdate)
+                } else {
+                    multiSource.executeNonYouTubeDownload(item, detected, onProgressUpdate)
                 }
                 updateDownloadInList(finalItem)
                 if (finalItem.status == DownloadStatus.COMPLETED && _settings.value.saveDownloadHistory) {
@@ -558,6 +622,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 Uri.fromFile(File(urlOrPath))
             }
             startExoPlayback(uri)
+            return
+        }
+
+        val detected = MediaSourceDetector.detect(urlOrPath)
+        if (detected.engine == DownloadEngineType.UNSUPPORTED_DRM) {
+            _playerState.update { it.copy(isLoading = false, errorMessage = detected.note) }
+            showStatus(detected.note)
+            return
+        }
+        if (detected.engine == DownloadEngineType.DIRECT_MEDIA_HTTP || detected.engine == DownloadEngineType.HLS_DASH_STREAM) {
+            startExoPlayback(Uri.parse(detected.normalizedUrl))
             return
         }
 
